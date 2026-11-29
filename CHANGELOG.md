@@ -5,6 +5,24 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.44.1] - 2026-11-30
+
+### Changed
+
+- The Cloud render guide sizes jobs to about 10 to 15 minutes of rendering
+  (time the scene with `--test` first), because a job that renders for only a
+  minute or two is mostly start-up and idle time; it keeps full-length motion
+  previews to a few jobs or a Cloud session that is already on, and points to
+  `render batch` for submitting many jobs at once.
+- The Cloud sessions guide says to start an agent-driven session with
+  `--idle-minutes 5`, since a session bills while it waits between commands,
+  and to release a session when its project is done.
+
+### Compatibility
+
+- Skill text only; no command changes. The CLI bundled inside an installed
+  VideoDraft macOS app updates with the desktop app.
+
 ## [0.44.0] - 2026-11-29
 
 ### Added
