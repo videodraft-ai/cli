@@ -1239,8 +1239,13 @@ describe("videodraft render", () => {
           finished = true;
         },
       );
-      for (let i = 0; i < 40 && !finished; i++)
+      // Advance the fake clock, and give real file I/O (hashing the scenes) its turn each time:
+      // on slower machines the work outlasts a fixed number of clock steps.
+      for (let i = 0; i < 5000 && !finished; i++) {
         await vi.advanceTimersByTimeAsync(10_000);
+        await new Promise((r) => setImmediate(r));
+      }
+      vi.useRealTimers();
       await done;
     } finally {
       vi.useRealTimers();
