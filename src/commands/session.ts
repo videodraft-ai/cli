@@ -1,7 +1,7 @@
 /**
  * `videodraft render session ...`: Cloud sessions, a GPU machine you work on for a while.
  *
- *   session start [--name n] [--gpu full|half|quarter] [--from-snapshot s] [--idle-minutes n] [--budget c] [--no-spot]
+ *   session start [--name n] [--gpu auto|full|half|quarter] [--from-snapshot s] [--idle-minutes n] [--budget c] [--no-spot]
  *   session push <session> <path...> [--to dir]     files go up by content: unchanged ones cost nothing
  *   session run <session> <command> [--cwd dir]      shell commands and Blender scripts on the GPU machine
  *   session pull <session> [prefix] [--out dir]      bring files back
@@ -22,6 +22,18 @@ import { CliError, EXIT, ToolError, UsageError } from "../core/errors.js";
 import { isTransientStatusError, pollRenderJob } from "../core/poll.js";
 import { fileSha256, uploadResumable } from "../core/resumable-upload.js";
 import { downloadUrl } from "../core/download.js";
+import {
+  GPU_CHOICES,
+  gpuOption,
+  gpuText as jobGpuText,
+  jobReport,
+  refusesAutoGpu,
+  submitJob,
+  testFrames,
+  testName,
+  testQuote,
+  testQuoteLines,
+} from "./render.js";
 
 const SKIP_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 const SKIP_DIRS = new Set([
@@ -222,6 +234,31 @@ const SESSION_GPUS: Record<string, string> = {
   half: "half (48 GB)",
   quarter: "quarter (24 GB)",
 };
+
+/**
+ * Start a session. --gpu defaults to auto (half); a server from before auto
+ * refuses it, so the start goes again without gpu, which means full there.
+ */
+export async function startSession(
+  ctx: CommandContext,
+  args: Record<string, unknown>,
+): Promise<any> {
+  try {
+    return await sessionCall(ctx, args);
+  } catch (error) {
+    if (args.gpu !== "auto" || !refusesAutoGpu(error)) throw error;
+    note(
+      ctx.out,
+      fmt.dim(
+        ctx.out,
+        "This server does not offer --gpu auto yet, so the session uses its default size (full).",
+      ),
+    );
+    const rest = { ...args };
+    delete rest.gpu;
+    return sessionCall(ctx, rest);
+  }
+}
 
 /** A session's GPU size as people read it: "half (48 GB)". */
 export function gpuText(gpu: unknown): string | undefined {
@@ -601,7 +638,7 @@ export function registerSessionCommands(program: Command): void {
     .option("--name <name>", "a name to use instead of the session id")
     .option(
       "--gpu <size>",
-      "GPU size from `render prices`: full (96 GB, default), half (48 GB) or quarter (24 GB)",
+      "GPU size from `render prices`: auto (default: half, 48 GB), full (96 GB) for heavy scenes, half or quarter (24 GB, cheapest); a session never changes size",
     )
     .option("--from-snapshot <name>", "begin with the files of this snapshot")
     .option(
@@ -628,14 +665,12 @@ export function registerSessionCommands(program: Command): void {
       const budget = o.budget === undefined ? undefined : Number(o.budget);
       if (budget !== undefined && !(budget > 0))
         throw new UsageError("--budget must be a positive number of credits.");
-      if (o.gpu !== undefined && !(o.gpu in SESSION_GPUS))
-        throw new UsageError(
-          `--gpu must be ${Object.keys(SESSION_GPUS).join(", ")}.`,
-        );
-      let st = await sessionCall(ctx, {
+      if (o.gpu !== undefined && !GPU_CHOICES.includes(o.gpu))
+        throw new UsageError(`--gpu must be ${GPU_CHOICES.join(", ")}.`);
+      let st = await startSession(ctx, {
         action: "start",
         name: o.name,
-        gpu: o.gpu,
+        gpu: o.gpu ?? "auto",
         from_snapshot: o.fromSnapshot,
         idle_minutes: positiveInt(o.idleMinutes, "--idle-minutes", 1440),
         budget_credits: budget,
@@ -935,10 +970,21 @@ export function registerSessionCommands(program: Command): void {
       "frames to render, e.g. 1-240 (inclusive)",
     )
     .option("--name <name>", "a label for the job")
-    .option("--gpu <size>", "GPU size from `render prices` (default full)")
+    .option(
+      "--gpu <size>",
+      "GPU size from `render prices`: auto (default: half, moving to full by itself if the scene runs out of memory), full, half or quarter",
+    )
+    .option(
+      "--chunk <n>",
+      "frames per segment; finished segments survive a pause",
+    )
     .option("--procs <n>", "Blender processes in parallel on the GPU, 1-4")
     .option("--blender <version>", "Blender version: 5.2 (default) or 4.5")
     .option("--no-spot", "wait for a regular GPU only")
+    .option(
+      "--test",
+      "render the first 3 frames of --frames as a normal paid job, then print the first frame's time, the steady time per frame and an estimate for the whole range",
+    )
     .option(
       "--out <path>",
       "file or folder for the clip (default media/renders/<job>.mp4)",
@@ -949,12 +995,20 @@ export function registerSessionCommands(program: Command): void {
         frames: string;
         name?: string;
         gpu?: string;
+        chunk?: string;
         procs?: string;
         blender?: string;
         spot?: boolean;
+        test?: boolean;
         out?: string;
         wait?: boolean;
       }>();
+      const gpu = gpuOption(o.gpu);
+      const chunk = positiveInt(o.chunk, "--chunk");
+      if (o.test && o.wait === false)
+        throw new UsageError(
+          "--test waits for its frames to quote the whole range: leave out --no-wait.",
+        );
       const ctx = buildContext(this);
       const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(o.frames);
       if (!m)
@@ -965,20 +1019,29 @@ export function registerSessionCommands(program: Command): void {
       const end = m[2] === undefined ? start : Number(m[2]);
       if (end < start)
         throw new UsageError("--frames: the last frame is before the first.");
+      const range = { start, end };
+      const rendered = o.test ? testFrames(range) : range;
+      const name =
+        o.test && o.name
+          ? testName(o.name)
+          : o.test
+            ? testName(path.basename(file).replace(/\.blend$/i, ""))
+            : o.name;
       const scene = await sessionCall(ctx, {
         action: "scene",
         session,
         path: file,
       });
       const job = await call<any>(
-        ctx.client.callTool(
-          "cloud_render_submit",
+        submitJob(
+          ctx,
           compact({
             scene_sha: scene.scene_sha,
-            start,
-            end,
-            name: o.name,
-            gpu: o.gpu,
+            start: rendered.start,
+            end: rendered.end,
+            name,
+            gpu,
+            chunk,
             procs: positiveInt(o.procs, "--procs", 4),
             blender_version: o.blender,
             spot: o.spot === false ? "never" : undefined,
@@ -992,7 +1055,7 @@ export function registerSessionCommands(program: Command): void {
         return emit(ctx.out, job, (out) =>
           note(
             out,
-            `Submitted ${jobId}${o.name ? ` (${o.name})` : ""}. Wait for it with \`videodraft render wait ${jobId}\`.`,
+            `Submitted ${jobId}${name ? ` (${name})` : ""}${jobGpuText(job) ? ` on ${jobGpuText(job)}` : ""}. Wait for it with \`videodraft render wait ${jobId}\`.`,
           ),
         );
       // Name the job before the wait: without a terminal there is no spinner, and an agent
@@ -1002,7 +1065,7 @@ export function registerSessionCommands(program: Command): void {
           ctx.out,
           fmt.dim(
             ctx.out,
-            `Submitted ${jobId}${o.name ? ` (${o.name})` : ""}, frames ${start}-${end}; rendering.`,
+            `Submitted ${jobId}${name ? ` (${name})` : ""}, frames ${rendered.start}-${rendered.end}${jobGpuText(job) ? ` on ${jobGpuText(job)}` : ""}; rendering.`,
           ),
         );
       const spin = spinner(ctx.out, `Rendering ${jobId}`);
@@ -1018,6 +1081,8 @@ export function registerSessionCommands(program: Command): void {
         spin.stop();
       }
       if (final?.status !== "done" || !final?.clip_url) {
+        if (!ctx.out.json)
+          for (const line of jobReport(final)) note(ctx.out, line);
         throw new CliError(
           `${jobId} ended ${final?.status}: ${final?.error ?? final?.message ?? ""}`.trim(),
         );
@@ -1028,8 +1093,27 @@ export function registerSessionCommands(program: Command): void {
           : o.out
         : path.join("media", "renders", `${jobId}.mp4`);
       const saved = await downloadUrl(String(final.clip_url), dest);
-      emit(ctx.out, { ...final, saved: saved.path }, (out) =>
-        note(out, `Saved ${saved.path} (${formatBytes(saved.bytes)}).`),
+      const quote = o.test ? testQuote(final, range) : null;
+      emit(
+        ctx.out,
+        {
+          ...final,
+          saved: saved.path,
+          ...(o.test ? { test: { frames: range, estimate: quote } } : {}),
+        },
+        (out) => {
+          note(out, `Saved ${saved.path} (${formatBytes(saved.bytes)}).`);
+          for (const line of jobReport(final)) note(out, line);
+          if (o.test) {
+            if (quote)
+              for (const line of testQuoteLines(quote, range)) note(out, line);
+            else
+              note(
+                out,
+                "The worker did not report frame times, so there is no estimate.",
+              );
+          }
+        },
       );
     });
 

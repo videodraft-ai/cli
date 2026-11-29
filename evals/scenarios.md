@@ -484,3 +484,21 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Query:** "The MAGI-2 command timed out. Try again."
 - **Must:** rerun the identical command with `--idempotency-key <the key from the first result>` and poll the returned job.
 - **Must NOT:** submit with a new key, which could start and charge a second job.
+
+## A Cloud render quote before a long render
+
+- **Query:** "How long and how many credits will frames 1-2400 of this .blend take on the cloud?"
+- **Must:** run `videodraft render blender <scene.blend> --frames 1-2400 --test` (3 paid frames, a few credits) and report its first-frame time, steady time per frame and the estimate it prints, labelled as an estimate.
+- **Must NOT:** submit the whole range to find out, or quote a time without a test.
+
+## Many render ranges go in one batch
+
+- **Query:** "Render these 30 shot ranges on the cheapest GPU and tell me the job ids."
+- **Must:** write the ranges to a file (`scene, frames, name, gpu` per line, gpu `quarter`) and run `videodraft render batch <file>`, then report its table; rerun the same batch only for lines it says have no job (a retry never starts a second copy).
+- **Must NOT:** loop `render blender --no-wait` 30 times by hand, or submit a range again because its reply was slow.
+
+## The default GPU size is auto
+
+- **Query:** "Render frames 1-240 of scene.blend in the cloud."
+- **Must:** run `videodraft render blender scene.blend --frames 1-240` without `--gpu` (auto: half, moving to full by itself if the scene runs out of GPU memory), and pass on the hint it prints about `--gpu full` and `--gpu quarter`.
+- **Must NOT:** add `--gpu full` unless the user is in a hurry or the scene is heavy, or resubmit an auto job that moved to full.
