@@ -5,6 +5,52 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-11-29
+
+### Added
+
+- `render blender --test`: renders the first 3 frames of `--frames` as a normal
+  paid job, then prints the first frame's time (it includes the BVH build, or
+  Eevee's shader compile), the steady time per frame and an estimate of the
+  time and credits for the whole range. Also on `render session blender`.
+- `render batch <file|->`: many renders from one file, one `scene, frames,
+  name, gpu` line each (`--session <name>` for .blend paths in a Cloud
+  session). It submits 4 at a time (`--concurrency`), waits for room while 100
+  jobs are queued (`--queue-wait`), retries network and server errors (an
+  identical submit returns the job already queued, so a retry never pays
+  twice), checks that every line has a job, and prints a table. `--wait`
+  waits for every job and downloads the clips.
+- `render list --since <when>` (an ISO date or time, or 45m, 2h, 3d, 1w) and
+  `--offset <n>` to page; the last line names the next page.
+- `render session blender --chunk <n>`.
+- After a render, `render wait`, `render blender` and `render status` show the
+  peak GPU memory, whether the job ran on a Spot or a regular GPU and the
+  credits per minute it paid, a warning when Blender reported missing files
+  (as soon as the first segment is done), and a note when an auto job moved up
+  a size.
+
+### Changed
+
+- `--gpu` defaults to `auto` on `render blender`, `render session blender` and
+  `render session start`: half (48 GB), and for render jobs a move to full by
+  itself, keeping finished segments, when the scene runs out of memory. A
+  session started on auto keeps half. After a job on auto that stayed on half:
+  "Ran on half (auto). --gpu full is faster, --gpu quarter cheaper for scenes
+  under 24 GB." An explicit `--gpu` is unchanged.
+- Jobs and sessions ask for a regular and a Spot GPU at once; the help and the
+  guides say so. `--no-spot` is unchanged.
+- `--fps` above 240 is refused before anything uploads (the service caps it).
+
+### Compatibility
+
+- `--gpu auto` needs the GPU service release that adds it. An older service
+  refuses it; the CLI then submits again without `--gpu`, which means full
+  there, and says so.
+- Older CLIs that leave `--gpu` out keep getting full: the server only
+  defaults agents that call the MCP tools directly to auto.
+- The CLI bundled inside an installed VideoDraft macOS app updates with the
+  desktop app; publishing this npm package does not replace that binary.
+
 ## [0.43.0] - 2026-11-27
 
 ### Added

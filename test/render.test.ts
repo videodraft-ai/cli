@@ -40,9 +40,21 @@ import {
 import { pollRenderJob } from "../src/core/poll.js";
 import { EXIT, RpcError, ToolError } from "../src/core/errors.js";
 import {
+  AUTO_HALF_HINT,
   billedText,
   costText,
   defaultJobName,
+  gpuText,
+  jobReport,
+  memoryText,
+  missingText,
+  ranOnText,
+  refusesAutoGpu,
+  sinceOption,
+  testFrames,
+  testName,
+  testQuote,
+  testQuoteLines,
   jobNameOption,
   machinesSummary,
   parseFrameRange,
@@ -497,7 +509,10 @@ describe("render helpers", () => {
       }),
     ).toBe("asking for a Spot GPU too (2.27 to 3.73 credits per minute)");
     expect(
-      spotRate({ spot_credits_per_minute: 2.86, spot_credits_per_minute_from: null }),
+      spotRate({
+        spot_credits_per_minute: 2.86,
+        spot_credits_per_minute_from: null,
+      }),
     ).toBe("2.86");
     expect(spotRate({})).toBeUndefined();
     expect(spotText({ status: "queued", spot: "never" })).toBe(
@@ -522,7 +537,10 @@ describe("render helpers", () => {
     ).toBe("2.27 to 3.73");
     expect(spotRange({ gpu: "half", credits_per_minute: 2.5 })).toBe("2.5");
     expect(
-      spotRange({ credits_per_minute_from: 1.2, credits_per_minute_up_to: 1.2 }),
+      spotRange({
+        credits_per_minute_from: 1.2,
+        credits_per_minute_up_to: 1.2,
+      }),
     ).toBe("1.2");
     expect(spotRange({ gpu: "x" })).toBeUndefined();
   });
@@ -551,6 +569,193 @@ describe("render helpers", () => {
       path.join("out", `${JOB}.mp4`),
     );
     expect(renderOutputPath("final.mp4", JOB, CLIP_URL)).toBe("final.mp4");
+  });
+});
+
+describe("auto GPU, reports and --test", () => {
+  it("knows a server from before auto by its refusal", () => {
+    const old = new ToolError(
+      "cloud_render_submit",
+      "gpu must be one of full, half, quarter",
+      { http_status: 400, error: "gpu must be one of full, half, quarter" },
+    );
+    expect(refusesAutoGpu(old)).toBe(true);
+    // The web layer's own wording before auto.
+    expect(
+      refusesAutoGpu(
+        new ToolError(
+          "cloud_render_submit",
+          "gpu must be one of: full, half, quarter.",
+        ),
+      ),
+    ).toBe(true);
+    // A server that knows auto and still refuses: no retry without gpu.
+    expect(
+      refusesAutoGpu(
+        new ToolError("cloud_render_submit", "gpu must be one of auto, full", {
+          http_status: 400,
+        }),
+      ),
+    ).toBe(false);
+    expect(refusesAutoGpu(new Error("gpu must be one of full"))).toBe(false);
+  });
+
+  it("reports memory, the machine and its rate, missing files and the auto hint", () => {
+    const job = {
+      status: "done",
+      gpu: "half",
+      gpu_auto: true,
+      timing: {
+        peak_vram_gb: 31.4,
+        vram_total_gb: 48,
+        missing_files: {
+          count: 2,
+          examples: ["Warning: Path '//tex/a.png' not found"],
+        },
+      },
+      cost: {
+        machines: [
+          { spot: true, model: "SPOT", credits_per_minute: 1.31, seconds: 300 },
+        ],
+      },
+    };
+    expect(gpuText(job)).toBe("half (auto)");
+    expect(memoryText(job)).toBe("31.4 GB of 48 GB");
+    expect(ranOnText(job)).toBe("a Spot GPU at 1.31 credits/min");
+    expect(missingText(job)).toMatch(
+      /^Blender reported 2 missing files \(e\.g\. Warning: Path/,
+    );
+    const lines = jobReport(job);
+    expect(lines).toContain("Peak GPU memory: 31.4 GB of 48 GB.");
+    expect(lines).toContain("Ran on a Spot GPU at 1.31 credits/min.");
+    expect(lines.at(-1)).toBe(AUTO_HALF_HINT);
+    expect(AUTO_HALF_HINT).toBe(
+      "Ran on half (auto). --gpu full is faster, --gpu quarter cheaper for scenes under 24 GB.",
+    );
+    // Moved up: the note, and no half hint on full.
+    const moved = {
+      ...job,
+      gpu: "full",
+      gpu_note: "Moved to full: out of GPU memory on half.",
+      cost: {
+        machines: [
+          { spot: false, credits_per_minute: 3.76, seconds: 600 },
+          { spot: true, credits_per_minute: 1.31, seconds: 40 },
+        ],
+      },
+    };
+    expect(jobReport(moved)[0]).toBe(
+      "Moved to full: out of GPU memory on half.",
+    );
+    expect(jobReport(moved)).not.toContain(AUTO_HALF_HINT);
+    expect(ranOnText(moved)).toBe(
+      "regular (3.76 credits/min, 10m 0s) and Spot (1.31 credits/min, 40s) machines",
+    );
+    // An explicit size gets no hint; an older server has nothing to report.
+    expect(
+      jobReport({ ...job, gpu_auto: false, timing: null, cost: {} }),
+    ).toEqual([]);
+  });
+
+  it("--test renders the first 3 frames and quotes the whole range", () => {
+    expect(testFrames({ start: 10, end: 240 })).toEqual({ start: 10, end: 12 });
+    expect(testFrames({ start: 10, end: 11 })).toEqual({ start: 10, end: 11 });
+    expect(testName("S4 final")).toBe("S4 final test");
+    expect([...testName("x".repeat(80))].length).toBe(80);
+    const job = {
+      status: "done",
+      gpu: "half",
+      credits_per_minute: 2.17,
+      timing: {
+        frames: 3,
+        frames_rendered: 3,
+        first_frame_s: 40,
+        steady_s_per_frame: 10,
+        procs: 1,
+        fetch_s: 5,
+      },
+      cost: {
+        start_up_seconds: 15,
+        idle_seconds: 80,
+        machines: [{ spot: false, credits_per_minute: 2.17, seconds: 160 }],
+      },
+    };
+    const q = testQuote(job, { start: 1, end: 240 });
+    // 40 s + 239 x 10 s of rendering; plus start-up, download and the idle minute billed.
+    expect(q).toMatchObject({
+      frames: 240,
+      render_minutes: 40.5,
+      procs: 1,
+      gpu: "half",
+    });
+    expect(q?.billed_minutes).toBeCloseTo((15 + 5 + 2430 + 80) / 60, 1);
+    expect(q?.credits).toBeCloseTo(((15 + 5 + 2430 + 80) / 60) * 2.17, 0);
+    const lines = testQuoteLines(q!, { start: 1, end: 240 });
+    expect(lines[0]).toBe(
+      "Test (3 frames on half): first frame 40 s (it includes the BVH build or Eevee's shader compile), then 10 s per frame.",
+    );
+    expect(lines[1]).toMatch(
+      /^Estimate for frames 1-240 \(240 frames\) on half: about 40\.5 min of rendering/,
+    );
+    expect(lines[1]).toContain("An estimate from 3 frames");
+    // Two processes share the frames; a worker from before frame times gives only the average.
+    expect(
+      testQuote(
+        { ...job, timing: { ...job.timing, procs: 2 } },
+        { start: 1, end: 240 },
+      )?.render_minutes,
+    ).toBe(20.5);
+    const old = testQuote(
+      { gpu: "full", timing: { seconds_per_frame: 4, frames_rendered: 3 } },
+      { start: 1, end: 100 },
+    );
+    expect(old).toMatchObject({ first_frame_s: null, steady_s_per_frame: 4 });
+    expect(testQuote({ timing: {} }, { start: 1, end: 9 })).toBeNull();
+  });
+
+  it("an estimate from an older worker's average does not count the processes twice", () => {
+    // 300 frames of 12 s on 3 processes: the old average is the wall time per frame, 4 s.
+    const q = testQuote(
+      {
+        gpu: "full",
+        timing: { seconds_per_frame: 4, procs: 3, frames_rendered: 3 },
+      },
+      { start: 1, end: 300 },
+    );
+    expect(q?.render_minutes).toBe(20);
+    // A test that moved up a size quotes its new size's rate, not the first machine's.
+    const moved = testQuote(
+      {
+        gpu: "full",
+        gpu_steps: [{ from: "half", to: "full" }],
+        credits_per_minute: 3.76,
+        timing: { first_frame_s: 10, steady_s_per_frame: 2, procs: 1 },
+        cost: {
+          machines: [{ spot: false, credits_per_minute: 2.17, seconds: 300 }],
+        },
+      },
+      { start: 1, end: 10 },
+    );
+    expect(moved?.credits_per_minute).toBe(3.76);
+  });
+
+  it("--since takes an ISO date or a span back from now", () => {
+    const now = Date.parse("2026-11-29T12:00:00Z");
+    expect(sinceOption("2h", now)).toBe("2026-11-29T10:00:00.000Z");
+    expect(sinceOption("3d", now)).toBe("2026-11-26T12:00:00.000Z");
+    expect(sinceOption("45m", now)).toBe("2026-11-29T11:15:00.000Z");
+    // A date or a zoneless time is this computer's local time, sent as UTC.
+    expect(sinceOption("2026-11-20", now)).toBe(
+      new Date(2026, 10, 20).toISOString(),
+    );
+    expect(sinceOption("2026-11-29T10:00:00", now)).toBe(
+      new Date(2026, 10, 29, 10, 0, 0).toISOString(),
+    );
+    expect(sinceOption("2026-11-29T10:00:00+05:30", now)).toBe(
+      "2026-11-29T04:30:00.000Z",
+    );
+    expect(sinceOption(undefined, now)).toBeUndefined();
+    expect(() => sinceOption("yesterday", now)).toThrow(/--since must be/);
   });
 });
 
@@ -662,6 +867,8 @@ describe("videodraft render", () => {
       end: 48,
       fps: 24,
       blender_version: "4.5",
+      // Without --gpu, auto: half, moving to full if the scene runs out of GPU memory.
+      gpu: "auto",
       // Without --name, the scene's file name and the frames.
       name: "scene 1-48",
     });
@@ -768,6 +975,394 @@ describe("videodraft render", () => {
       (c) => c[0] === "cloud_render_submit",
     );
     expect(call?.[1]).not.toHaveProperty("spot");
+  });
+
+  it("sends --gpu auto by default, and drops it for a server from before auto", async () => {
+    const { file } = writeFile("scene.blend", 10);
+    let submits = 0;
+    mocks.callTool.mockImplementation(async (name: string, args: any) => {
+      if (name === "cloud_render_upload_scene") return { exists: true };
+      if (name === "cloud_render_submit") {
+        submits++;
+        if (args.gpu === "auto")
+          throw new ToolError(
+            "cloud_render_submit",
+            "gpu must be one of full, half, quarter",
+            {
+              http_status: 400,
+              error: "gpu must be one of full, half, quarter",
+            },
+          );
+        return { ...submitted, gpu: "full" };
+      }
+      throw new Error(`unexpected tool ${name}`);
+    });
+    await run(["render", "blender", file, "--frames", "5", "--no-wait"]);
+    expect(submits).toBe(2);
+    const calls = mocks.callTool.mock.calls.filter(
+      (c) => c[0] === "cloud_render_submit",
+    );
+    expect(calls[0]?.[1]).toMatchObject({ gpu: "auto" });
+    expect(calls[1]?.[1]).not.toHaveProperty("gpu");
+    expect(output()).toMatchObject({
+      gpu: "full",
+      gpu_auto: false,
+      gpu_auto_fallback: true,
+    });
+    // An explicit size is never sent again without it.
+    mocks.callTool.mockReset();
+    tools({
+      cloud_render_upload_scene: { exists: true },
+      cloud_render_submit: new ToolError(
+        "cloud_render_submit",
+        "gpu must be one of full",
+        {
+          http_status: 400,
+        },
+      ),
+    });
+    await expect(
+      run([
+        "render",
+        "blender",
+        file,
+        "--frames",
+        "5",
+        "--gpu",
+        "half",
+        "--no-wait",
+      ]),
+    ).rejects.toThrow(/gpu must be one of full/);
+    expect(
+      mocks.callTool.mock.calls.filter((c) => c[0] === "cloud_render_submit"),
+    ).toHaveLength(1);
+  });
+
+  it("refuses --fps above 240 before uploading anything", async () => {
+    const { file } = writeFile("scene.blend", 10);
+    await expect(
+      run(["render", "blender", file, "--frames", "1-2", "--fps", "241"]),
+    ).rejects.toMatchObject({ exitCode: EXIT.USAGE });
+    expect(mocks.callTool).not.toHaveBeenCalled();
+    tools({
+      cloud_render_upload_scene: { exists: true },
+      cloud_render_submit: submitted,
+    });
+    await run([
+      "render",
+      "blender",
+      file,
+      "--frames",
+      "1-2",
+      "--fps",
+      "240",
+      "--no-wait",
+    ]);
+    expect(mocks.callTool).toHaveBeenCalledWith(
+      "cloud_render_submit",
+      expect.objectContaining({ fps: 240 }),
+    );
+  });
+
+  it("--test renders 3 frames as a normal job and quotes the whole range", async () => {
+    const { file } = writeFile("shot.blend", 10);
+    tools(
+      {
+        cloud_render_upload_scene: { exists: true },
+        cloud_render_submit: { ...submitted, gpu: "half", gpu_auto: true },
+      },
+      [
+        {
+          job_id: JOB,
+          status: "done",
+          gpu: "half",
+          gpu_auto: true,
+          clip_url: CLIP_URL,
+          credits_per_minute: 2.17,
+          timing: {
+            frames_rendered: 3,
+            first_frame_s: 30,
+            steady_s_per_frame: 6,
+            procs: 1,
+          },
+          cost: { credits: 1.4, start_up_seconds: 15, idle_seconds: 80 },
+        },
+      ],
+    );
+    network();
+    await run([
+      "render",
+      "blender",
+      file,
+      "--frames",
+      "1-240",
+      "--test",
+      "--out",
+      tmp,
+    ]);
+    expect(mocks.callTool).toHaveBeenCalledWith(
+      "cloud_render_submit",
+      expect.objectContaining({
+        start: 1,
+        end: 3,
+        gpu: "auto",
+        name: "shot 1-3 test",
+      }),
+    );
+    const result = output();
+    expect(result.test.frames).toEqual({ start: 1, end: 240 });
+    expect(result.test.estimate).toMatchObject({
+      frames: 240,
+      first_frame_s: 30,
+      steady_s_per_frame: 6,
+    });
+    await expect(
+      run([
+        "render",
+        "blender",
+        file,
+        "--frames",
+        "1-240",
+        "--test",
+        "--no-wait",
+      ]),
+    ).rejects.toMatchObject({ exitCode: EXIT.USAGE });
+  });
+
+  it("list --since and --offset page through jobs", async () => {
+    tools({
+      cloud_render_list: {
+        jobs: [{ job_id: JOB, name: "a", status: "done" }],
+        machines: [],
+        next_offset: 40,
+      },
+    });
+    await run([
+      "render",
+      "list",
+      "--since",
+      "2026-11-20",
+      "--offset",
+      "20",
+      "--limit",
+      "20",
+    ]);
+    expect(mocks.callTool).toHaveBeenCalledWith("cloud_render_list", {
+      limit: 20,
+      since: new Date(2026, 10, 20).toISOString(),
+      offset: 20,
+    });
+    expect(output().next_offset).toBe(40);
+    mocks.callTool.mockClear();
+    // Without paging flags the request is what it always was.
+    await run(["render", "list"]);
+    expect(mocks.callTool).toHaveBeenCalledWith("cloud_render_list", {});
+  });
+
+  it("render batch submits every line, waits out a full queue, retries, and finds a lost reply", async () => {
+    const a = writeFile("a.blend", 10).file;
+    const b = writeFile("b.blend", 12).file;
+    const list = path.join(tmp, "batch.csv");
+    fs.writeFileSync(
+      list,
+      [
+        "scene, frames, name, gpu",
+        "# shot A",
+        `${a}, 1-40, A one`,
+        `${a}, 41-80, A two, quarter`,
+        `${b}, 1-10, "B, the end", full`,
+        `${b}, 11-20, B lost`,
+      ].join("\n"),
+    );
+    const seen: string[] = [];
+    let queueFull = 1;
+    let flaky = 1;
+    // The queue-full wait is 30 s and the retry 2 s: run them on a fake clock.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    mocks.callTool.mockImplementation(async (name: string, args: any) => {
+      if (name === "cloud_render_upload_scene") return { exists: true };
+      if (name === "cloud_render_list") {
+        return {
+          jobs: [
+            {
+              job_id: "job_000000000000000d",
+              name: "B lost",
+              start: 11,
+              end: 20,
+              status: "queued",
+              created_at: new Date().toISOString(),
+            },
+            // An older job with the same name and frames is not this batch's.
+            {
+              job_id: "job_00000000000000ff",
+              name: "B lost",
+              start: 11,
+              end: 20,
+              status: "done",
+              created_at: "2020-01-01T00:00:00Z",
+            },
+          ],
+        };
+      }
+      if (name !== "cloud_render_submit") throw new Error(`unexpected ${name}`);
+      seen.push(`${args.name}:${args.gpu}`);
+      if (args.name === "A two" && queueFull-- > 0)
+        throw new ToolError(
+          "cloud_render_submit",
+          "You already have 100 render jobs waiting.",
+          {
+            http_status: 409,
+            code: "queue_full",
+          },
+        );
+      if (args.name === "B, the end" && flaky-- > 0)
+        throw new ToolError(
+          "cloud_render_submit",
+          "Cloud render had an internal error.",
+          { http_status: 500 },
+        );
+      if (args.name === "B lost")
+        throw new ToolError("cloud_render_submit", "Something odd", {
+          http_status: 400,
+        });
+      return {
+        job_id: `job_${String(seen.length).padStart(16, "0")}`,
+        status: "queued",
+        gpu: args.gpu === "auto" ? "half" : args.gpu,
+        gpu_auto: args.gpu === "auto",
+      };
+    });
+    try {
+      let finished = false;
+      const done = run(["render", "batch", list, "--concurrency", "2"]).finally(
+        () => {
+          finished = true;
+        },
+      );
+      // Advance the fake clock, and give real file I/O (hashing the scenes) its turn each time:
+      // on slower machines the work outlasts a fixed number of clock steps.
+      for (let i = 0; i < 5000 && !finished; i++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        await new Promise((r) => setImmediate(r));
+      }
+      vi.useRealTimers();
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+    const result = output();
+    expect(
+      result.rows.map((r: any) => [r.line, r.frames, r.gpu, r.job_id !== null]),
+    ).toEqual([
+      [3, "1-40", "half", true],
+      [4, "41-80", "quarter", true],
+      [5, "1-10", "full", true],
+      [6, "11-20", "auto", true],
+    ]);
+    expect(result.rows[3].job_id).toBe("job_000000000000000d");
+    expect(result.missing).toBe(0);
+    // Lines without a gpu use --gpu (auto); one upload per scene.
+    expect(seen.filter((x) => x.startsWith("A two"))).toEqual([
+      "A two:quarter",
+      "A two:quarter",
+    ]);
+    expect(seen.filter((x) => x.startsWith("B, the end"))).toHaveLength(2);
+    expect(
+      mocks.callTool.mock.calls.filter(
+        (c) => c[0] === "cloud_render_upload_scene",
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("list on a server from before paging filters since here and says the offset was not used", async () => {
+    mocks.json = false;
+    const err: string[] = [];
+    vi.spyOn(process.stderr, "write").mockImplementation((c: any) => {
+      err.push(String(c));
+      return true;
+    });
+    try {
+      tools({
+        cloud_render_list: {
+          jobs: [
+            {
+              job_id: JOB,
+              name: "new",
+              status: "done",
+              created_at: "2026-11-29T12:00:00Z",
+            },
+            {
+              job_id: "job_00000000000000aa",
+              name: "old",
+              status: "done",
+              created_at: "2026-11-01T12:00:00Z",
+            },
+          ],
+          machines: [],
+        },
+      });
+      await run([
+        "render",
+        "list",
+        "--since",
+        "2026-11-28T00:00:00Z",
+        "--offset",
+        "20",
+      ]);
+      const out = stdout.join("");
+      expect(out).toContain("new");
+      expect(out).not.toContain("job_00000000000000aa");
+      expect(err.join("")).toContain("--offset was not applied");
+    } finally {
+      mocks.json = true;
+    }
+  });
+
+  it("render batch exits with the credits code when the account is out of credits", async () => {
+    const a = writeFile("a.blend", 10).file;
+    const list = path.join(tmp, "batch.csv");
+    fs.writeFileSync(list, `${a}, 1-10, one\n${a}, 11-20, two\n`);
+    tools({
+      cloud_render_upload_scene: { exists: true },
+      cloud_render_submit: new ToolError(
+        "cloud_render_submit",
+        "Not enough credits.",
+        { http_status: 402 },
+      ),
+    });
+    const before = process.exitCode;
+    try {
+      await run(["render", "batch", list]);
+      expect(process.exitCode).toBe(EXIT.CREDITS);
+      expect(output().missing).toBe(2);
+    } finally {
+      process.exitCode = before;
+    }
+  });
+
+  it("render batch refuses two paths to identical files with the same frames", async () => {
+    const { file: a, data } = writeFile("a.blend", 10);
+    const b = path.join(tmp, "copy.blend");
+    fs.writeFileSync(b, data);
+    const list = path.join(tmp, "batch.csv");
+    fs.writeFileSync(list, `${a}, 1-10\n${b}, 1-10\n`);
+    tools({ cloud_render_upload_scene: { exists: true } });
+    await expect(run(["render", "batch", list])).rejects.toThrow(
+      /identical files/,
+    );
+    expect(
+      mocks.callTool.mock.calls.some((c) => c[0] === "cloud_render_submit"),
+    ).toBe(false);
+  });
+
+  it("render batch refuses a file that lists the same frames twice, before anything is sent", async () => {
+    const a = writeFile("a.blend", 10).file;
+    const list = path.join(tmp, "batch.tsv");
+    fs.writeFileSync(list, `${a}\t1-10\tone\n${a}\t1-10\ttwo\n`);
+    await expect(run(["render", "batch", list])).rejects.toThrow(
+      /render the same frames/,
+    );
+    expect(mocks.callTool).not.toHaveBeenCalled();
   });
 
   it("--no-wait returns the job without polling", async () => {
@@ -1281,7 +1876,7 @@ describe("videodraft render", () => {
       );
       expect(
         log.match(
-          /so it also asks for a Spot GPU at 4\.34 credits per minute/g,
+          /it asks for a regular and a Spot GPU at 4\.34 credits per minute at once/g,
         ),
       ).toHaveLength(1);
       expect(log).toContain("Submit with --no-spot");
