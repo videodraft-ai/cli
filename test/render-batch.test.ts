@@ -83,7 +83,8 @@ describe("render batch files", () => {
           ", 1-2",
           "a.blend, x",
           "a.blend, 1-2, n, huge",
-          "a.blend,1,2,3,4",
+          "a.blend,1,2,3,4,5",
+          "a.blend, 1-2, n, full, 9",
         ].join("\n"),
         {
           gpus: GPUS,
@@ -94,17 +95,30 @@ describe("render batch files", () => {
     }
     expect(error).toBeInstanceOf(UsageError);
     const text = (error as Error).message;
-    expect(text).toContain("5 problems");
+    expect(text).toContain("6 problems");
     expect(text).toContain("line 1: the last frame is before the first");
     expect(text).toContain("line 2: the scene is missing");
     expect(text).toContain("line 3: frames must be a range");
     expect(text).toContain(
       'line 4: gpu must be auto, full, half, quarter (got "huge")',
     );
-    expect(text).toContain("line 5: expected scene, frames, name and gpu");
+    expect(text).toContain(
+      "line 5: expected scene, frames, name, gpu and machines",
+    );
+    expect(text).toContain(
+      'line 6: machines must be a whole number from 1 to 8 (got "9")',
+    );
     expect(() => parseBatch("# nothing\n\n", { gpus: GPUS })).toThrow(
       /no renders/,
     );
+  });
+
+  it("reads a machines column, left out by default", () => {
+    const rows = parseBatch("a.blend, 1-240, long, full, 4\nb.blend, 1-2", {
+      gpus: GPUS,
+    });
+    expect(rows[0]).toMatchObject({ name: "long", gpu: "full", machines: 4 });
+    expect("machines" in (rows[1] as object)).toBe(false);
   });
 
   it("checks names with the caller's rule", () => {

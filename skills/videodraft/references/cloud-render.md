@@ -34,7 +34,8 @@ videodraft render stop                             # every machine on the accoun
 - `--blender 5.2|4.5`: Blender version (default 5.2).
 - `--gpu auto|full|half|quarter`: GPU size (default `auto`: half, moving to full by itself if the scene runs out of memory). See [Choosing a GPU size](#choosing-a-gpu-size).
 - `--no-spot`: wait for a regular GPU only. See [Spot GPUs](#spot-gpus).
-- `--test`: render the first 3 frames of `--frames` as a normal paid job (a few credits), then print the first frame's time (it includes the BVH build, or Eevee's shader compile), the steady time per frame, and an estimate of the rendering time and credits for the whole range at that size. It always waits; the name gets " test". Use it before a long render whose cost you must quote.
+- `--machines <n>`: machines rendering this one job at once, 1 to 8 (default 1). Each takes the next segment nobody has, finished segments are never redone, a Spot machine Google reclaims gives its segment back to the others, and the machine that finishes the last segment joins the clip, so you still get one job id and one MP4. Each machine is billed for its own time (`render status` sums them) and counts toward your GPU limit. A server that does not offer it yet refuses values above 1.
+- `--test`: render the first 3 frames of `--frames` as a normal paid job (a few credits), then print the first frame's time (it includes the BVH build, or Eevee's shader compile), the steady time per frame, and an estimate of the rendering time and credits for the whole range at that size. With `--machines <n>` it also quotes that many machines, and `--within <minutes>` names the fewest machines that finish the range in that time. It always waits; the name gets " test". Use it before a long render whose cost you must quote.
 - `--out <dir|file.mp4>`: where the clip goes (default `media/renders/<job_id>.mp4`).
 - `--no-wait`: submit, print the job id and return. Resume with `videodraft render wait <job_id>`.
 
@@ -42,17 +43,17 @@ videodraft render stop                             # every machine on the accoun
 
 ```bash
 cat > shots.csv <<'EOF'
-# scene, frames, name, gpu (name and gpu optional; tabs work too)
+# scene, frames, name, gpu, machines (all but scene and frames optional; tabs work too)
 shots/s1.blend, 1-240, S1
 shots/s2.blend, 1-120, S2, full
-shots/s2.blend, 121-240, S2 b
+shots/s3.blend, 1-2400, S3 long, half, 4
 EOF
 videodraft render batch shots.csv              # submit all, print a table of line, frames, job id, status
 videodraft render batch shots.csv --wait       # and wait for every job, downloading each clip
 videodraft render batch - --session film76 < ranges.tsv   # scenes are .blend paths inside the session
 ```
 
-Local scene paths are from the current folder; each scene uploads once. Lines without a gpu use `--gpu` (default `auto`); `--no-spot`, `--blender`, `--fps`, `--chunk` and `--procs` apply to every line. It submits 4 at a time (`--concurrency`, up to 8). When 100 of your jobs are already queued it waits for room (up to `--queue-wait` minutes, default 180; waiting is not billed), and it retries network and server errors: a retry can never start a second copy, because an identical submit returns the job already queued or running. Then it checks that every line has a job, finding one whose reply was lost, and prints the table; lines without a job make it exit 1. Two lines with the same scene, frames and size are refused before anything is sent, since they would come back as one job. Without `--wait`, follow the jobs with `render list --since <the time it prints>`.
+Local scene paths are from the current folder; each scene uploads once. Lines without a gpu use `--gpu` (default `auto`), lines without machines use `--machines` (default 1); `--no-spot`, `--blender`, `--fps`, `--chunk` and `--procs` apply to every line. It submits 4 at a time (`--concurrency`, up to 8). When 100 of your jobs are already queued it waits for room (up to `--queue-wait` minutes, default 180; waiting is not billed), and it retries network and server errors: a retry can never start a second copy, because an identical submit returns the job already queued or running. Then it checks that every line has a job, finding one whose reply was lost, and prints the table; lines without a job make it exit 1. Two lines with the same scene, frames and size are refused before anything is sent, since they would come back as one job. Without `--wait`, follow the jobs with `render list --since <the time it prints>`.
 
 ## What the CLI does
 
@@ -102,7 +103,7 @@ What a job is billed for, at its GPU size's rate from `videodraft render prices`
 | Rendering                                    | Yes    | the frames                                                                                              |
 | Idle wait and power-off after the job        | Yes    | about 85 seconds, only when no job of its size is waiting; a waiting job takes the machine over at once |
 
-Each start has a one-minute minimum, and a machine with no job of its size waiting stays on for about a minute after its last job. So a job that renders for only a minute or two is mostly start-up and idle time. Time the scene with `--test`, then size each job to about 10 to 15 minutes of rendering, splitting longer ranges into jobs of that size to finish sooner. Keep a full-length motion preview to a few jobs, or render it on a Cloud session that is already on. Submit all the jobs you have at once (`render batch` does this): each gets its own machine, and jobs that wait for the same GPU size take over finished machines with no start-up or idle time.
+Each start has a one-minute minimum, and a machine with no job of its size waiting stays on for about a minute after its last job. So a job that renders for only a minute or two is mostly start-up and idle time. Time the scene with `--test`, then aim for about 10 to 15 minutes of rendering per machine. A longer range is one job with `--machines <n>` (up to 8): each machine takes the job's next segment and one joins the clip, so it finishes in about 1/n of the time for about the same GPU time plus each machine's start-up; `--test --within <minutes>` says how many machines reach a deadline. This replaces splitting one range into several jobs by hand. Keep `render batch` for many shots (separate scenes or ranges you want as separate clips). Keep a full-length motion preview to a few machines, or render it on a Cloud session that is already on. Submit all the jobs you have at once (`render batch` does this): each gets its own machines, and jobs that wait for the same GPU size take over finished machines with no start-up or idle time.
 
 `render status` and `render wait` show the split: `waited` (not billed), then `billed` as start-up, rendering and idle. A job's cost can still grow for about a minute after it is done, while its machine waits for more work; `cost.final` says when it is settled, and until then `cost.estimated_total_credits` says what it will be. `render machine` shows what each machine is doing: `waiting for a GPU (not billed)`, `starting up`, `rendering`, `idle` or `switching off`, and `billing now` adds up only the machines Google has handed over.
 

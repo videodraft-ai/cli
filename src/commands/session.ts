@@ -33,6 +33,7 @@ import {
   testName,
   testQuote,
   testQuoteLines,
+  testDocument,
 } from "./render.js";
 
 const SKIP_NAMES = new Set([".DS_Store", "Thumbs.db"]);
@@ -982,8 +983,16 @@ export function registerSessionCommands(program: Command): void {
     .option("--blender <version>", "Blender version: 5.2 (default) or 4.5")
     .option("--no-spot", "wait for a regular GPU only")
     .option(
+      "--machines <n>",
+      "machines rendering this one job at once, 1-8 (default 1): each takes the next segment and one joins the clip; each is billed and counts toward your GPU limit",
+    )
+    .option(
       "--test",
       "render the first 3 frames of --frames as a normal paid job, then print the first frame's time, the steady time per frame and an estimate for the whole range",
+    )
+    .option(
+      "--within <minutes>",
+      "with --test: also say how many machines (--machines) would finish the whole range within this many minutes",
     )
     .option(
       "--out <path>",
@@ -999,12 +1008,18 @@ export function registerSessionCommands(program: Command): void {
         procs?: string;
         blender?: string;
         spot?: boolean;
+        machines?: string;
         test?: boolean;
+        within?: string;
         out?: string;
         wait?: boolean;
       }>();
       const gpu = gpuOption(o.gpu);
       const chunk = positiveInt(o.chunk, "--chunk");
+      const machines = positiveInt(o.machines, "--machines", 8);
+      const within = positiveInt(o.within, "--within", 10_000);
+      if (within !== undefined && !o.test)
+        throw new UsageError("--within goes with --test.");
       if (o.test && o.wait === false)
         throw new UsageError(
           "--test waits for its frames to quote the whole range: leave out --no-wait.",
@@ -1045,6 +1060,7 @@ export function registerSessionCommands(program: Command): void {
             procs: positiveInt(o.procs, "--procs", 4),
             blender_version: o.blender,
             spot: o.spot === false ? "never" : undefined,
+            machines: o.test ? undefined : machines,
           }),
         ),
       );
@@ -1099,14 +1115,27 @@ export function registerSessionCommands(program: Command): void {
         {
           ...final,
           saved: saved.path,
-          ...(o.test ? { test: { frames: range, estimate: quote } } : {}),
+          ...(o.test
+            ? {
+                test: testDocument(
+                  { ...range, machines, within, chunk },
+                  quote,
+                ),
+              }
+            : {}),
         },
         (out) => {
           note(out, `Saved ${saved.path} (${formatBytes(saved.bytes)}).`);
           for (const line of jobReport(final)) note(out, line);
           if (o.test) {
             if (quote)
-              for (const line of testQuoteLines(quote, range)) note(out, line);
+              for (const line of testQuoteLines(quote, {
+                ...range,
+                machines,
+                within,
+                chunk,
+              }))
+                note(out, line);
             else
               note(
                 out,
