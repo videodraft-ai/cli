@@ -5,6 +5,38 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-11-30
+
+### Added
+
+- `render blender --machines <n>` and `render session blender --machines <n>`
+  (1 to 8): one job on several machines at once. Each takes the next segment,
+  finished segments are never redone, a reclaimed Spot machine's segment goes
+  back to the others, and one machine joins the clip: one job id, one MP4.
+  Each machine is billed and counts toward the GPU limit. `render status`
+  shows `machines` (how many work on it now). A server without it refuses
+  values above 1.
+- `render batch` reads a fifth column, `machines`, and takes `--machines` for
+  lines without one.
+- `--test --machines <n>` also quotes that many machines; `--test --within
+  <minutes>` names the fewest machines that finish the range in that time.
+- `render list --name-prefix <prefix>`: every job whose name starts with it,
+  with a totals line (jobs, GPU time, credits) over all of them, not just the
+  page. An older server's page is totalled locally, and says so.
+
+### Fixed
+
+- Behind a proxy (`HTTPS_PROXY`/`HTTP_PROXY`), uploads failed on Node 20 and
+  22: the CLI set npm undici's proxy agent but used Node's own `fetch`. It now
+  uses undici's `fetch` with that agent. Without a proxy nothing changes.
+
+### Compatibility
+
+- Leaving out `--machines` sends nothing new: jobs run exactly as with 0.44.3.
+- The bundled skill sizes jobs at 10 to 15 minutes per machine and uses
+  `--machines` instead of splitting one long range into jobs by hand; `render
+  batch` stays for many shots.
+
 ## [0.44.3] - 2026-11-30
 
 ### Changed

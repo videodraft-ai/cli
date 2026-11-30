@@ -36,26 +36,7 @@ import { register3DAssetCommands } from "./commands/model3d.js";
 import { registerBackgroundRemovalCommands } from "./commands/background-removal.js";
 import { registerRenderCommands } from "./commands/render.js";
 import { registerSessionCommands } from "./commands/session.js";
-
-// HTTPS_PROXY / HTTP_PROXY / NO_PROXY support for corporate networks. The
-// undici package ships EnvHttpProxyAgent; setting the global dispatcher makes
-// every fetch() in the process honor the proxy env vars.
-async function configureProxy(): Promise<void> {
-  if (
-    !process.env.HTTPS_PROXY &&
-    !process.env.HTTP_PROXY &&
-    !process.env.https_proxy &&
-    !process.env.http_proxy
-  ) {
-    return;
-  }
-  try {
-    const { EnvHttpProxyAgent, setGlobalDispatcher } = await import("undici");
-    setGlobalDispatcher(new EnvHttpProxyAgent());
-  } catch {
-    // proxy support is best-effort; direct connections still work
-  }
-}
+import { configureProxy } from "./core/proxy.js";
 
 function buildProgram(): Command {
   const program = new Command();

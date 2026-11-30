@@ -20,6 +20,8 @@ export interface BatchRow {
   end: number;
   name?: string;
   gpu?: string;
+  /** Machines rendering this line's job at once (1 to 8); left out, the server's default of 1. */
+  machines?: number;
 }
 
 /** Splits one line into fields: tabs if it has any, else commas; "quoted, fields" keep commas. */
@@ -78,7 +80,8 @@ export function parseBatch(
       problems.push(`line ${line}: ${(error as Error).message}`);
       return;
     }
-    const [scene = "", frames = "", name = "", gpu = ""] = fields;
+    const [scene = "", frames = "", name = "", gpu = "", machines = ""] =
+      fields;
     if (
       !rows.length &&
       !problems.length &&
@@ -87,9 +90,9 @@ export function parseBatch(
     ) {
       return;
     }
-    if (fields.length > 4) {
+    if (fields.length > 5) {
       problems.push(
-        `line ${line}: expected scene, frames, name and gpu, got ${fields.length} fields (quote a name with commas)`,
+        `line ${line}: expected scene, frames, name, gpu and machines, got ${fields.length} fields (quote a name with commas)`,
       );
       return;
     }
@@ -116,6 +119,12 @@ export function parseBatch(
       );
       return;
     }
+    if (machines && !/^[1-8]$/.test(machines)) {
+      problems.push(
+        `line ${line}: machines must be a whole number from 1 to 8 (got "${machines}")`,
+      );
+      return;
+    }
     let kept: string | undefined;
     if (name) {
       try {
@@ -132,6 +141,7 @@ export function parseBatch(
       end,
       ...(kept ? { name: kept } : {}),
       ...(gpu ? { gpu } : {}),
+      ...(machines ? { machines: Number(machines) } : {}),
     });
   });
   if (problems.length) {

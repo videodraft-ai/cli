@@ -356,6 +356,18 @@ export function outOfGpuMemory(text: unknown): boolean {
 }
 
 /** The lines after a job: its size move, memory, machine and rate, warnings, and the auto hint. */
+/** A job on several machines: how many may work on it and the ones working now. */
+export function machinesText(job: any): string | undefined {
+  const n = Number(job?.machines);
+  if (!Number.isInteger(n) || n <= 1) return undefined;
+  const working: any[] = Array.isArray(job?.machines_working)
+    ? job.machines_working
+    : [];
+  if (!working.length) return `up to ${n} at once`;
+  const spot = working.filter((w) => w?.spot === true).length;
+  return `${working.length} of up to ${n} working${spot ? ` (${spot} Spot)` : ""}`;
+}
+
 export function jobReport(job: any): string[] {
   const lines: string[] = [];
   if (typeof job?.gpu_note === "string" && job.gpu_note)
@@ -383,6 +395,112 @@ export interface TestQuote {
   billed_minutes: number;
   credits_per_minute: number | null;
   credits: number | null;
+  /** True when the worker gave only the job's wall time per frame (processes already counted). */
+  wall_per_frame?: boolean;
+  /** Per machine, besides rendering: start-up, scene download and idle minute; and encoding. */
+  start_up_s?: number;
+  fetch_s?: number;
+  idle_s?: number;
+  encode_s?: number;
+}
+
+/** What --test is asked to quote besides one machine: --machines n, or the count for --within minutes. */
+export interface TestAsk {
+  start: number;
+  end: number;
+  machines?: number;
+  within?: number;
+  chunk?: number;
+}
+
+export interface MachinesEstimate {
+  machines: number;
+  minutes: number;
+  billed_minutes: number;
+  credits: number | null;
+  // Unrounded, for comparing with a deadline.
+  seconds: number;
+}
+
+/** The chunk the server uses: --chunk (40 by default), grown so a job has at most 2,000 segments. */
+export function effectiveChunk(frames: number, chunk = 40): number {
+  return Math.max(Math.max(1, chunk), Math.ceil(frames / 2000));
+}
+
+/** The --test part of --json: the frames, the estimate, and the machine quotes asked for. */
+export function testDocument(ask: TestAsk, quote: TestQuote | null) {
+  return {
+    frames: { start: ask.start, end: ask.end },
+    estimate: quote,
+    ...(quote && ask.machines && ask.machines > 1
+      ? { machines_estimate: machinesEstimate(quote, ask.machines, ask.chunk) }
+      : {}),
+    ...(quote && ask.within
+      ? { within: machinesWithin(quote, ask.within, ask.chunk) }
+      : {}),
+  };
+}
+
+/** Segments a range gets with that chunk. */
+export function segmentsFor(frames: number, chunk = 40): number {
+  return Math.ceil(frames / effectiveChunk(frames, chunk));
+}
+
+/**
+ * The --test quote on n machines. Machines take whole segments in turn, so the slowest renders
+ * ceil(segments / n) of them; the wall time is its share plus its start-up, and the GPU time is the
+ * same frames plus each extra machine's start-up, first frame and idle minute. Never more machines
+ * than segments.
+ */
+export function machinesEstimate(
+  q: TestQuote,
+  n: number,
+  chunk = 40,
+): MachinesEstimate {
+  const size = effectiveChunk(q.frames, chunk);
+  const segments = Math.ceil(q.frames / size);
+  const k = Math.max(1, Math.min(n, segments));
+  const first = q.first_frame_s ?? q.steady_s_per_frame ?? 0;
+  const steady = q.steady_s_per_frame ?? q.first_frame_s ?? 0;
+  const longest = Math.min(q.frames, Math.ceil(segments / k) * size);
+  // A worker without frame times gave the job's wall time per frame, processes already counted.
+  const render = (frames: number) =>
+    q.wall_per_frame
+      ? frames * steady
+      : first + Math.max(0, Math.ceil(frames / q.procs) - 1) * steady;
+  const overhead = (q.start_up_s ?? 15) + (q.fetch_s ?? 0);
+  const idle = q.idle_s ?? 80;
+  const encode = q.encode_s ?? 0;
+  const wall = overhead + render(longest) + (encode * longest) / q.frames;
+  const work = q.wall_per_frame
+    ? q.frames * steady
+    : k * first + Math.max(0, Math.ceil(q.frames / q.procs) - k) * steady;
+  const billed = k * (overhead + idle) + work + encode;
+  const billedMinutes = Math.max(k, billed / 60);
+  return {
+    machines: k,
+    minutes: Math.round((wall / 60) * 10) / 10,
+    billed_minutes: Math.round(billedMinutes * 10) / 10,
+    credits:
+      q.credits_per_minute === null
+        ? null
+        : Math.round(billedMinutes * q.credits_per_minute * 10) / 10,
+    seconds: wall,
+  };
+}
+
+/** The fewest machines (1 to 8) that finish within `minutes`, or the most that help when none does. */
+export function machinesWithin(
+  q: TestQuote,
+  minutes: number,
+  chunk = 40,
+): MachinesEstimate & { fits: boolean } {
+  let best = machinesEstimate(q, 1, chunk);
+  for (let n = 1; n <= Math.min(8, segmentsFor(q.frames, chunk)); n++) {
+    best = machinesEstimate(q, n, chunk);
+    if (best.seconds <= minutes * 60) return { ...best, fits: true };
+  }
+  return { ...best, fits: false };
 }
 
 /**
@@ -447,14 +565,16 @@ export function testQuote(
     billed_minutes: Math.round(billedMinutes * 10) / 10,
     credits_per_minute: rate,
     credits: rate === null ? null : Math.round(billedMinutes * rate * 10) / 10,
+    wall_per_frame: average !== null,
+    start_up_s: startUp,
+    fetch_s: fetch,
+    idle_s: idle,
+    encode_s: encode,
   };
 }
 
 /** The --test lines people read. */
-export function testQuoteLines(
-  q: TestQuote,
-  frames: { start: number; end: number },
-): string[] {
+export function testQuoteLines(q: TestQuote, frames: TestAsk): string[] {
   const size = q.gpu ? ` on ${q.gpu}` : "";
   const parts: string[] = [];
   if (q.first_frame_s !== null)
@@ -472,10 +592,28 @@ export function testQuoteLines(
     q.credits === null
       ? ""
       : `, about ${q.credits} credits at ${q.credits_per_minute} credits/min`;
-  return [
+  const lines = [
     `Test (${q.test_frames} frames${size}): ${parts.join(", ")}.`,
     `Estimate for frames ${frames.start}-${frames.end} (${q.frames} frames)${size}: about ${q.render_minutes} min of rendering and ${q.billed_minutes} min billed${cost}. An estimate from ${q.test_frames} frames: heavier frames later in the range change it, and waiting for a GPU is not billed.`,
   ];
+  const segments = segmentsFor(q.frames, frames.chunk);
+  const credits = (e: MachinesEstimate) =>
+    e.credits === null ? "" : `, about ${e.credits} credits`;
+  if (frames.machines && frames.machines > 1) {
+    const e = machinesEstimate(q, frames.machines, frames.chunk);
+    lines.push(
+      `On ${e.machines} machines (--machines ${e.machines}): about ${e.minutes} min from the first GPU to the clip, ${e.billed_minutes} min billed${credits(e)}.${e.machines < frames.machines ? ` The range has only ${segments} segments, so no more than ${segments} machines help.` : ""}`,
+    );
+  }
+  if (frames.within) {
+    const e = machinesWithin(q, frames.within, frames.chunk);
+    lines.push(
+      e.fits
+        ? `To finish within ${frames.within} min: --machines ${e.machines} (about ${e.minutes} min, ${e.billed_minutes} min billed${credits(e)}).`
+        : `Not within ${frames.within} min: even ${e.machines} machines take about ${e.minutes} min (${e.billed_minutes} min billed${credits(e)}). A bigger GPU or fewer samples would.`,
+    );
+  }
+  return lines;
 }
 
 /** --since: an ISO date or time, or a span back from now such as 2h, 3d or 1w. */
@@ -755,7 +893,7 @@ export async function waitAndDownload(
   jobId: string,
   out: string | undefined,
   extra: Record<string, unknown> = {},
-  testRange?: { start: number; end: number },
+  testRange?: TestAsk,
 ): Promise<void> {
   // Renders can run for hours: no time limit unless --wait-timeout is given.
   const intervalMs = ctx.flags.waitInterval ? ctx.intervalMs : RENDER_POLL_MS;
@@ -923,7 +1061,7 @@ export async function waitAndDownload(
     ...job,
     ...extra,
     downloaded_files: [file],
-    ...(testRange ? { test: { frames: testRange, estimate: quote } } : {}),
+    ...(testRange ? { test: testDocument(testRange, quote) } : {}),
     next_step: `The clip is saved. ${STOP_STEP}`,
   };
   emit(ctx.out, result, (o) => {
@@ -1185,8 +1323,16 @@ export function registerRenderCommands(program: Command): void {
       "wait for a regular GPU only; by default a job asks for a regular and a Spot GPU at once (Google's own Spot price, never more than the regular rate; Google can reclaim it, and the job then continues on another machine)",
     )
     .option(
+      "--machines <n>",
+      "machines rendering this one job at once, 1-8 (default 1): each takes the next segment and one joins the clip, so a long range finishes in about 1/n of the time; each machine is billed and counts toward your GPU limit",
+    )
+    .option(
       "--test",
       `render the first ${TEST_FRAMES} frames of --frames as a normal paid job, then print the first frame's time, the steady time per frame and an estimate for the whole range`,
+    )
+    .option(
+      "--within <minutes>",
+      "with --test: also say how many machines (--machines) would finish the whole range within this many minutes",
     )
     .option(
       "--out <path>",
@@ -1203,11 +1349,18 @@ export function registerRenderCommands(program: Command): void {
         blender?: string;
         gpu?: string;
         spot: boolean;
+        machines?: string;
         test?: boolean;
+        within?: string;
         out?: string;
         wait: boolean;
       }>();
       const frames = parseFrameRange(opts.frames);
+      const machines = positiveInt(opts.machines, "--machines", 8);
+      const within = positiveInt(opts.within, "--within", 10_000);
+      if (within !== undefined && !opts.test) {
+        throw new UsageError("--within goes with --test.");
+      }
       const given = jobNameOption(opts.name);
       const fps = positiveInt(opts.fps, "--fps", MAX_FPS);
       const chunk = positiveInt(opts.chunk, "--chunk");
@@ -1252,6 +1405,8 @@ export function registerRenderCommands(program: Command): void {
           name,
           // Only the opt-out is sent: the server decides where Spot is offered.
           spot: opts.spot === false ? "never" : undefined,
+          // A --test job renders its few frames on one machine; --machines shapes its quote.
+          machines: opts.test ? undefined : machines,
         }),
       );
       const jobId = submitted?.job_id;
@@ -1268,6 +1423,9 @@ export function registerRenderCommands(program: Command): void {
       );
       if (typeof submitted?.gpu_auto_note === "string") {
         note(ctx.out, fmt.dim(ctx.out, submitted.gpu_auto_note));
+      }
+      if (typeof submitted?.machines_note === "string") {
+        note(ctx.out, fmt.dim(ctx.out, submitted.machines_note));
       }
       note(
         ctx.out,
@@ -1316,14 +1474,14 @@ export function registerRenderCommands(program: Command): void {
         jobId,
         opts.out,
         extra,
-        opts.test ? frames : undefined,
+        opts.test ? { ...frames, machines, within, chunk } : undefined,
       );
     });
 
   render
     .command("batch <file>")
     .description(
-      "Submit many renders from a file (- reads stdin): one per line, `scene, frames, name, gpu` (name and gpu optional)",
+      "Submit many renders from a file (- reads stdin): one per line, `scene, frames, name, gpu, machines` (all but scene and frames optional)",
     )
     .option(
       "--session <name>",
@@ -1334,6 +1492,10 @@ export function registerRenderCommands(program: Command): void {
       "GPU size for lines that name none: auto (default), full, half or quarter",
     )
     .option("--no-spot", "wait for regular GPUs only")
+    .option(
+      "--machines <n>",
+      "machines per job for lines that name none, 1-8 (default 1)",
+    )
     .option("--blender <version>", "Blender version: 5.2 (default) or 4.5")
     .option(
       "--fps <n>",
@@ -1356,6 +1518,7 @@ export function registerRenderCommands(program: Command): void {
         session?: string;
         gpu?: string;
         spot: boolean;
+        machines?: string;
         blender?: string;
         fps?: string;
         chunk?: string;
@@ -1366,6 +1529,7 @@ export function registerRenderCommands(program: Command): void {
         out?: string;
       }>();
       const defaultGpu = gpuOption(opts.gpu);
+      const defaultMachines = positiveInt(opts.machines, "--machines", 8);
       const fps = positiveInt(opts.fps, "--fps", MAX_FPS);
       const chunk = positiveInt(opts.chunk, "--chunk");
       const procs = positiveInt(opts.procs, "--procs", 4);
@@ -1479,6 +1643,7 @@ export function registerRenderCommands(program: Command): void {
               gpu: gpuFor(row),
               name: row.name,
               spot: opts.spot === false ? "never" : undefined,
+              machines: row.machines ?? defaultMachines,
             }),
             true,
           );
@@ -1644,6 +1809,7 @@ export function registerRenderCommands(program: Command): void {
           ["segments", segmentsText(job)],
           ["spot", spotText(job)],
           ["machine", ranOnText(job)],
+          ["machines", machinesText(job)],
           [
             "gpu memory",
             memoryText(job) ? `${memoryText(job)} at most` : undefined,
@@ -1675,6 +1841,10 @@ export function registerRenderCommands(program: Command): void {
     .option("--limit <n>", "maximum jobs (default 20, at most 100)")
     .option("--name <name>", "only jobs with this name")
     .option(
+      "--name-prefix <prefix>",
+      "only jobs whose name starts with this (ignoring case), with totals of jobs, GPU time and credits over all of them",
+    )
+    .option(
       "--since <when>",
       "only jobs made since then: an ISO date or time (2026-11-29), or a span back from now (45m, 2h, 3d, 1w)",
     )
@@ -1687,6 +1857,7 @@ export function registerRenderCommands(program: Command): void {
       const opts = this.opts<{
         limit?: string;
         name?: string;
+        namePrefix?: string;
         since?: string;
         offset?: string;
       }>();
@@ -1700,10 +1871,14 @@ export function registerRenderCommands(program: Command): void {
         opts.name === undefined
           ? undefined
           : opts.name.replace(/\s+/g, " ").trim() || undefined;
+      const namePrefix =
+        opts.namePrefix === undefined
+          ? undefined
+          : opts.namePrefix.replace(/\s+/g, " ").trimStart() || undefined;
       const result = await renderCall(
         ctx.client.callTool(
           "cloud_render_list",
-          compact({ limit, name, since, offset }),
+          compact({ limit, name, since, offset, name_prefix: namePrefix }),
         ),
       );
       let jobs: any[] = Array.isArray(result?.jobs) ? result.jobs : [];
@@ -1733,12 +1908,26 @@ export function registerRenderCommands(program: Command): void {
             j.name.toLowerCase() === name.toLowerCase(),
         );
       }
+      // A server from before name prefixes ignores it: filter here, after every other filter, and
+      // total only what is shown.
+      const totals = namePrefix ? prefixTotals(result, jobs, namePrefix) : null;
+      if (namePrefix && !result?.totals) {
+        jobs = totals?.jobs ?? jobs;
+      }
       const machines: any[] = Array.isArray(result?.machines)
         ? result.machines
         : [];
       emit(
         ctx.out,
-        name || (since && !paged) ? { ...result, jobs } : result,
+        name || (since && !paged) || (namePrefix && !result?.totals)
+          ? {
+              ...result,
+              jobs,
+              ...(totals && !result?.totals
+                ? { totals: { ...totals.sum, scope: "page" } }
+                : {}),
+            }
+          : result,
         (o) => {
           if (jobs.length === 0) {
             note(
@@ -1772,6 +1961,7 @@ export function registerRenderCommands(program: Command): void {
               ]),
             );
           }
+          if (totals) note(o, totalsText(totals.sum, totals.pageOnly));
           if (machines.length)
             note(
               o,
@@ -1782,6 +1972,7 @@ export function registerRenderCommands(program: Command): void {
               "videodraft render list",
               opts.limit ? `--limit ${limit}` : "",
               name ? `--name "${name}"` : "",
+              namePrefix ? `--name-prefix "${namePrefix}"` : "",
               opts.since ? `--since ${since}` : "",
               `--offset ${result.next_offset}`,
             ]
@@ -2071,6 +2262,59 @@ export function registerRenderCommands(program: Command): void {
         );
       });
     });
+}
+
+/**
+ * The totals for `render list --name-prefix`: the server's, over every matching job, or for a
+ * server from before them the jobs on this page whose name starts with the prefix.
+ */
+export function prefixTotals(
+  result: any,
+  jobs: any[],
+  prefix: string,
+): {
+  sum: { jobs: number; gpu_seconds: number; credits: number };
+  jobs: any[];
+  pageOnly: boolean;
+} {
+  const t = result?.totals;
+  if (t && typeof t.jobs === "number")
+    return {
+      sum: {
+        jobs: t.jobs,
+        gpu_seconds: Number(t.gpu_seconds ?? 0),
+        credits: Number(t.credits ?? 0),
+      },
+      jobs,
+      pageOnly: false,
+    };
+  const p = prefix.toLowerCase();
+  const mine = jobs.filter(
+    (j) => typeof j?.name === "string" && j.name.toLowerCase().startsWith(p),
+  );
+  return {
+    sum: {
+      jobs: mine.length,
+      gpu_seconds: mine.reduce(
+        (n, j) => n + Number(j?.cost?.gpu_seconds ?? 0),
+        0,
+      ),
+      credits:
+        Math.round(
+          mine.reduce((n, j) => n + Number(j?.cost?.credits ?? 0), 0) * 10,
+        ) / 10,
+    },
+    jobs: mine,
+    pageOnly: true,
+  };
+}
+
+/** "Total: 12 jobs, 1h 4m of GPU time, 93.2 credits." */
+export function totalsText(
+  t: { jobs: number; gpu_seconds: number; credits: number },
+  pageOnly = false,
+): string {
+  return `Total: ${t.jobs} job${t.jobs === 1 ? "" : "s"}, ${formatDuration(t.gpu_seconds)} of GPU time, ${t.credits} credits${pageOnly ? " (this page only: the server does not total name prefixes yet)" : ""}.`;
 }
 
 /** A job's cost in a list cell: final, so far, or nothing while it waits. */

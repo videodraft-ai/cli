@@ -48,6 +48,8 @@ import {
   jobReport,
   memoryText,
   missingText,
+  prefixTotals,
+  totalsText,
   ranOnText,
   refusesAutoGpu,
   sinceOption,
@@ -55,6 +57,12 @@ import {
   testName,
   testQuote,
   testQuoteLines,
+  machinesEstimate,
+  machinesWithin,
+  machinesText,
+  segmentsFor,
+  effectiveChunk,
+  testDocument,
   jobNameOption,
   machinesSummary,
   parseFrameRange,
@@ -765,6 +773,28 @@ describe("auto GPU, reports and --test", () => {
     expect(spotAtOnce({})).toBe(false);
   });
 
+  it("totals a name prefix from the server, or this page from an older server", () => {
+    const server = {
+      jobs: [],
+      totals: { jobs: 12, gpu_seconds: 3840, credits: 93.2 },
+    };
+    const t = prefixTotals(server, [], "film117 ");
+    expect(t.pageOnly).toBe(false);
+    expect(totalsText(t.sum)).toBe(
+      "Total: 12 jobs, 1h 4m of GPU time, 93.2 credits.",
+    );
+    const page = [
+      { name: "film117 s1", cost: { gpu_seconds: 60, credits: 2.25 } },
+      { name: "Film117 s2", cost: { gpu_seconds: 30, credits: 1.1 } },
+      { name: "film118 s1", cost: { gpu_seconds: 999, credits: 50 } },
+    ];
+    const old = prefixTotals({ jobs: page }, page, "film117 ");
+    expect(old.pageOnly).toBe(true);
+    expect(old.jobs.map((j) => j.name)).toEqual(["film117 s1", "Film117 s2"]);
+    expect(old.sum).toEqual({ jobs: 2, gpu_seconds: 90, credits: 3.4 });
+    expect(totalsText(old.sum, true)).toContain("this page only");
+  });
+
   it("--since takes an ISO date or a span back from now", () => {
     const now = Date.parse("2026-11-29T12:00:00Z");
     expect(sinceOption("2h", now)).toBe("2026-11-29T10:00:00.000Z");
@@ -976,6 +1006,180 @@ describe("videodraft render", () => {
     ).rejects.toMatchObject({ exitCode: EXIT.USAGE });
   });
 
+  it("--machines goes to the server only when given, never on a --test job", async () => {
+    const { file } = writeFile("scene.blend", 10);
+    tools({
+      cloud_render_upload_scene: { exists: true },
+      cloud_render_submit: { ...submitted, machines: 3 },
+    });
+    await run([
+      "render",
+      "blender",
+      file,
+      "--frames",
+      "1-240",
+      "--machines",
+      "3",
+      "--no-wait",
+    ]);
+    const sent = () =>
+      mocks.callTool.mock.calls.find(
+        (c) => c[0] === "cloud_render_submit",
+      )?.[1];
+    expect(sent()).toMatchObject({ machines: 3 });
+    mocks.callTool.mockClear();
+    await run(["render", "blender", file, "--frames", "5", "--no-wait"]);
+    expect(sent()).not.toHaveProperty("machines");
+    for (const bad of ["0", "9", "x"]) {
+      await expect(
+        run([
+          "render",
+          "blender",
+          file,
+          "--frames",
+          "5",
+          "--machines",
+          bad,
+          "--no-wait",
+        ]),
+      ).rejects.toMatchObject({ exitCode: EXIT.USAGE });
+    }
+    await expect(
+      run([
+        "render",
+        "blender",
+        file,
+        "--frames",
+        "5",
+        "--within",
+        "10",
+        "--no-wait",
+      ]),
+    ).rejects.toMatchObject({ exitCode: EXIT.USAGE });
+  });
+
+  it("--test quotes several machines and the count that fits a time", () => {
+    const quote = (frames: number, timing: Record<string, unknown>) =>
+      testQuote(
+        {
+          gpu: "half",
+          credits_per_minute: 2,
+          timing: { frames_rendered: 3, procs: 1, fetch_s: 0, ...timing },
+          cost: { start_up_seconds: 15, idle_seconds: 60 },
+        },
+        { start: 1, end: frames },
+      )!;
+    const q = quote(400, { first_frame_s: 30, steady_s_per_frame: 6 });
+    expect(segmentsFor(400)).toBe(10);
+    // The server grows the chunk past 2,000 segments: 2,001 one-frame segments become 1,001.
+    expect(effectiveChunk(2001, 1)).toBe(2);
+    expect(segmentsFor(2001, 1)).toBe(1001);
+    const one = machinesEstimate(q, 1);
+    const four = machinesEstimate(q, 4);
+    // One machine: 15 s + 30 s + 399 x 6 s. Four take whole 40-frame segments in turn: the slowest
+    // renders 3 of the 10, 120 frames.
+    expect(one.seconds).toBe(15 + 30 + 399 * 6);
+    expect(four.seconds).toBe(15 + 30 + 119 * 6);
+    expect(four.billed_minutes).toBeGreaterThan(one.billed_minutes);
+    expect(four.billed_minutes).toBeLessThan(one.billed_minutes * 1.2);
+    // Never more machines than segments.
+    expect(machinesEstimate(q, 8, 200).machines).toBe(2);
+    // 41 frames at 6 s with 40-frame segments: one machine renders a whole 40-frame segment.
+    const short = quote(41, { first_frame_s: 6, steady_s_per_frame: 6 });
+    expect(machinesEstimate(short, 2).seconds).toBe(15 + 6 + 39 * 6);
+    expect(machinesWithin(short, 3)).toMatchObject({ fits: false });
+    // An older worker's wall time per frame already counts its processes.
+    const old = testQuote(
+      {
+        gpu: "full",
+        credits_per_minute: 4,
+        timing: { frames_rendered: 3, procs: 3, seconds_per_frame: 4 },
+        cost: { start_up_seconds: 15, idle_seconds: 60 },
+      },
+      { start: 1, end: 300 },
+    )!;
+    expect(machinesEstimate(old, 1).seconds).toBe(15 + 300 * 4);
+    // A deadline is compared with unrounded seconds: 62 s does not fit 1 minute.
+    const tiny = quote(1, { first_frame_s: 47, steady_s_per_frame: 47 });
+    expect(machinesEstimate(tiny, 1).seconds).toBe(62);
+    expect(machinesWithin(tiny, 1)).toMatchObject({ fits: false });
+    const fit = machinesWithin(q, 15);
+    expect(fit.fits).toBe(true);
+    expect(fit.seconds).toBeLessThanOrEqual(15 * 60);
+    expect(machinesEstimate(q, fit.machines - 1).seconds).toBeGreaterThan(
+      15 * 60,
+    );
+    expect(machinesWithin(q, 1)).toMatchObject({ fits: false, machines: 8 });
+    const lines = testQuoteLines(q, {
+      start: 1,
+      end: 400,
+      machines: 4,
+      within: 15,
+    });
+    expect(lines[2]).toMatch(
+      /^On 4 machines \(--machines 4\): about [\d.]+ min/,
+    );
+    expect(lines[3]).toMatch(
+      new RegExp(`^To finish within 15 min: --machines ${fit.machines} `),
+    );
+    // Without --machines or --within, the quote is what it was.
+    expect(testQuoteLines(q, { start: 1, end: 400 })).toHaveLength(2);
+    expect(testDocument({ start: 1, end: 400 }, q)).toEqual({
+      frames: { start: 1, end: 400 },
+      estimate: q,
+    });
+    expect(
+      testDocument({ start: 1, end: 400, machines: 4, within: 15 }, q),
+    ).toMatchObject({
+      machines_estimate: { machines: 4 },
+      within: { fits: true },
+    });
+  });
+
+  it("an older server's page is totalled after --name too, and says it is the page", async () => {
+    tools({
+      cloud_render_list: {
+        jobs: [
+          {
+            job_id: JOB,
+            name: "Film A",
+            status: "done",
+            cost: { gpu_seconds: 60, credits: 2 },
+          },
+          {
+            job_id: "job_00000000000000bb",
+            name: "Film B",
+            status: "done",
+            cost: { gpu_seconds: 30, credits: 1 },
+          },
+        ],
+        machines: [],
+      },
+    });
+    await run(["render", "list", "--name", "Film A", "--name-prefix", "Film"]);
+    expect(output().jobs.map((j: any) => j.name)).toEqual(["Film A"]);
+    expect(output().totals).toEqual({
+      jobs: 1,
+      gpu_seconds: 60,
+      credits: 2,
+      scope: "page",
+    });
+  });
+
+  it("status says how many machines work on a shared job; single-machine jobs say nothing", () => {
+    expect(machinesText({ machines: 1 })).toBeUndefined();
+    expect(machinesText({})).toBeUndefined();
+    expect(machinesText({ machines: 4, machines_working: [] })).toBe(
+      "up to 4 at once",
+    );
+    expect(
+      machinesText({
+        machines: 4,
+        machines_working: [{ spot: true }, { spot: false }, { spot: true }],
+      }),
+    ).toBe("3 of up to 4 working (2 Spot)");
+  });
+
   it("--no-spot keeps the job on regular GPUs; by default the server decides", async () => {
     const { file } = writeFile("scene.blend", 10);
     tools({
@@ -1183,6 +1387,21 @@ describe("videodraft render", () => {
     // Without paging flags the request is what it always was.
     await run(["render", "list"]);
     expect(mocks.callTool).toHaveBeenCalledWith("cloud_render_list", {});
+    mocks.callTool.mockClear();
+    tools({
+      cloud_render_list: {
+        jobs: [{ job_id: JOB, name: "film117 s1", status: "done" }],
+        machines: [],
+        next_offset: null,
+        totals: { jobs: 1, gpu_seconds: 60, credits: 2.2 },
+      },
+    });
+    stdout.length = 0;
+    await run(["render", "list", "--name-prefix", "film117 "]);
+    expect(mocks.callTool).toHaveBeenCalledWith("cloud_render_list", {
+      name_prefix: "film117 ",
+    });
+    expect(output().totals).toEqual({ jobs: 1, gpu_seconds: 60, credits: 2.2 });
   });
 
   it("render batch submits every line, waits out a full queue, retries, and finds a lost reply", async () => {
