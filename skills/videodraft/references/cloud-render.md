@@ -17,7 +17,7 @@ videodraft render wait "S4 final" --out ./media/renders/   # a job id works ever
 videodraft render status "S4 final" --json
 videodraft render list --limit 10                  # names, status, cost, and what each machine is doing
 videodraft render list --name "S4 final"
-videodraft render list --since 2h --offset 20      # jobs made in the last 2 hours, second page of 20
+videodraft render list --since 2h --offset 20      # jobs made in the last 2 hours, second page of 20 (a job that finishes between pages can move)
 videodraft render cancel JOB_ID
 videodraft render resume JOB_ID
 videodraft render machine                          # each machine's phase, what you pay now, 24 h and all-time spend

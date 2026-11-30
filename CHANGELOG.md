@@ -5,6 +5,22 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.44.2] - 2026-11-30
+
+### Fixed
+
+- `render wait` and `render blender` say a job asks for a regular and a Spot
+  GPU at once only when the server does; with a head start set on the server
+  they say it asks for Spot after waiting, as before 0.44.0.
+- `render list --offset` help and the guide say that a job finishing between
+  two pages can move in the list, so a page can repeat or skip one.
+
+### Compatibility
+
+- Reads the server's `spot_after_seconds`; older servers are judged by their
+  Spot note. The CLI bundled inside an installed VideoDraft macOS app updates
+  with the desktop app.
+
 ## [0.44.1] - 2026-11-30
 
 ### Changed

@@ -62,6 +62,7 @@ import {
   renderOutputPath,
   spotRange,
   spotRate,
+  spotAtOnce,
   spotText,
   stateText,
   waitedText,
@@ -737,6 +738,31 @@ describe("auto GPU, reports and --test", () => {
       { start: 1, end: 10 },
     );
     expect(moved?.credits_per_minute).toBe(3.76);
+  });
+
+  it("says Spot is asked at once only when the server does so", () => {
+    expect(spotAtOnce({ spot_after_seconds: 0 })).toBe(true);
+    expect(spotAtOnce({ spot_after_seconds: 120 })).toBe(false);
+    // Servers from before the field: their own words.
+    expect(
+      spotAtOnce({
+        spot_note: "The job asks for a regular GPU and a Spot GPU at once, ...",
+      }),
+    ).toBe(true);
+    expect(
+      spotAtOnce({
+        spot_note:
+          "If no regular GPU is free for 2 minutes, the job also asks ...",
+      }),
+    ).toBe(false);
+    // The whole head-start note ends "...can also take it at once": still not at once.
+    expect(
+      spotAtOnce({
+        spot_note:
+          "If no regular GPU is free for 2 minutes, the job also asks for a Spot GPU at Google's Spot price, never more than a regular one, and the first GPU found takes it; a Spot machine of yours that is already on can also take it at once.",
+      }),
+    ).toBe(false);
+    expect(spotAtOnce({})).toBe(false);
   });
 
   it("--since takes an ISO date or a span back from now", () => {
@@ -1876,7 +1902,8 @@ describe("videodraft render", () => {
       );
       expect(
         log.match(
-          /it asks for a regular and a Spot GPU at 4\.34 credits per minute at once/g,
+          // A 5-minute head start on this server: the job asks for Spot once it has waited.
+          /no regular GPU yet, so it also asks for a Spot GPU at 4\.34 credits per minute/g,
         ),
       ).toHaveLength(1);
       expect(log).toContain("Submit with --no-spot");
