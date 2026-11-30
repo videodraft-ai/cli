@@ -5,6 +5,22 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.44.3] - 2026-11-30
+
+### Changed
+
+- The bundled skill says a Cloud session runs on `--gpu auto` (half, 48 GB) by
+  default and never moves up, so start with `--gpu full` for scenes over 48 GB
+  or `--gpu quarter` for scripts and stills that fit 24 GB. It no longer says
+  sessions default to the full GPU.
+- The Cloud sessions guide's first example starts the session with
+  `--idle-minutes 5`, as its prose advises for agent-driven sessions.
+
+### Compatibility
+
+- Skill text only; no command changes. The CLI bundled inside an installed
+  VideoDraft macOS app updates with the desktop app.
+
 ## [0.44.2] - 2026-11-30
 
 ### Fixed

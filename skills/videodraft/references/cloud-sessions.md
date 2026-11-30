@@ -13,7 +13,7 @@ Cloud sessions and render jobs spend VideoDraft credits: state the rate (`videod
 ## Commands
 
 ```bash
-videodraft render session start --name film76 --no-wait      # returns at once; the GPU wait is not billed
+videodraft render session start --name film76 --idle-minutes 5 --no-wait   # returns at once; the GPU wait is not billed
 videodraft render session push film76 blender scripts --to project   # upload while it starts
 videodraft render session run film76 --cwd project "blender -b --factory-startup --python-exit-code 1 --python scripts/build.py && blender -b scene.blend --python-exit-code 1 --python scripts/stills.py"   # waits for the machine
 videodraft render session pull film76 project/stills --out media/stills   # the stills land straight in media/stills
