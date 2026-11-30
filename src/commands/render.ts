@@ -521,6 +521,20 @@ export function spotRange(size: any): string | undefined {
     : `${upTo}`;
 }
 
+/**
+ * Whether the server asks for Spot together with a regular GPU (spot_after_seconds 0), or only
+ * after a head start. Servers from before the field say it in spot_note.
+ */
+export function spotAtOnce(job: any): boolean {
+  const after = job?.spot_after_seconds;
+  if (typeof after === "number") return after <= 0;
+  return (
+    // "...a Spot GPU at once": a head-start note also ends "...can also take it at once".
+    typeof job?.spot_note === "string" &&
+    /a Spot GPU at once/.test(job.spot_note)
+  );
+}
+
 /** A queued job that asks for a Spot GPU as well as a regular one (the server sends spot_note). */
 export function askingSpot(job: any): boolean {
   return job?.status === "queued" && typeof job?.spot_note === "string";
@@ -815,7 +829,9 @@ export async function waitAndDownload(
               ctx.out,
               onSpot
                 ? `${label}: it renders on a Spot machine${rate}. Google can reclaim it at any time, and the job then continues from its finished segments. Submit with --no-spot to use regular GPUs only.`
-                : `${label}: it asks for a regular and a Spot GPU${rate} at once; the first GPU found takes the job. Google can reclaim a Spot machine at any time, and the job then continues from its finished segments. Submit with --no-spot to wait for a regular GPU only.`,
+                : spotAtOnce(payload)
+                  ? `${label}: it asks for a regular and a Spot GPU${rate} at once; the first GPU found takes the job. Google can reclaim a Spot machine at any time, and the job then continues from its finished segments. Submit with --no-spot to wait for a regular GPU only.`
+                  : `${label}: no regular GPU yet, so it also asks for a Spot GPU${rate}; the first GPU found takes the job. Google can reclaim a Spot machine at any time, and the job then continues from its finished segments. Submit with --no-spot to wait for a regular GPU only.`,
             ),
           );
         }
@@ -1664,7 +1680,7 @@ export function registerRenderCommands(program: Command): void {
     )
     .option(
       "--offset <n>",
-      "skip this many jobs: the next page starts at the offset the last one printed",
+      "skip this many jobs: the next page starts at the offset the last one printed (a job that finishes or is submitted between pages can move, so a page can repeat or skip one)",
     )
     .action(async function (this: Command) {
       const ctx = buildContext(this);
