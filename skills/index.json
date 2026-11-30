@@ -17,8 +17,8 @@
         },
         {
           "path": "references/cloud-sessions.md",
-          "sha256": "910a591eb991dcc2ed410c9483ef09c043c5c8fa56ec063bc7cb274a395c4604",
-          "bytes": 10760
+          "sha256": "503bc90eed9b81f4a6d59797cacfb11985b12b528374cb023e737cfef2ee6152",
+          "bytes": 10774
         },
         {
           "path": "references/editor.md",
@@ -42,8 +42,8 @@
         },
         {
           "path": "SKILL.md",
-          "sha256": "d06cf5d014564950e9ea345d5c1a9a3bdf660734c46bdd52db8803b181f9418f",
-          "bytes": 63865
+          "sha256": "ff2737a5f039134bb147d8e84e17942a980b2187a9cb39e5a39ab3d34efe0daa",
+          "bytes": 64011
         }
       ]
     }

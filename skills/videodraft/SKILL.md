@@ -188,7 +188,7 @@ videodraft render stop                                # every machine on the acc
 
 Flags, outputs and the MCP flow (`cloud_render_*` tools): [references/cloud-render.md](references/cloud-render.md), or `videodraft skills show render`.
 
-For building scenes with scripts, look-dev stills and many short Blender runs, or several projects at once, use a Cloud session: a cloud GPU machine a project keeps while it works (`videodraft render session start --name <project>`, then `push`, `run`, `pull`, and `render session blender` for the final frames). It runs on a full GPU by default (`--gpu half` or `quarter` for less), pauses itself when idle and bills per second while on, at the rate of its size. Commands, limits and the MCP flow: [references/cloud-sessions.md](references/cloud-sessions.md), or `videodraft skills show sessions`.
+For building scenes with scripts, look-dev stills and many short Blender runs, or several projects at once, use a Cloud session: a cloud GPU machine a project keeps while it works (`videodraft render session start --name <project>`, then `push`, `run`, `pull`, and `render session blender` for the final frames). It runs on `--gpu auto` by default, which is a half GPU (48 GB) and never moves a session up: start with `--gpu full` when the scene needs more than 48 GB, or `--gpu quarter` for scripts and stills that fit 24 GB. It pauses itself when idle and bills per second while on, at the rate of its size. Commands, limits and the MCP flow: [references/cloud-sessions.md](references/cloud-sessions.md), or `videodraft skills show sessions`.
 
 ## Prefer references when continuity matters
 
