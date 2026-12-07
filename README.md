@@ -54,8 +54,8 @@ videodraft generate video "Keep the product and match these camera moves" --mode
 videodraft edit video ./source.mp4 "Keep the subject and turn the scene into a rainy night" --model gemini-omni-1.2-flash --resolution 1080p
 videodraft generate video "The scene continues as the camera follows her outside" --model gemini-omni-1.2-flash --source-video ./source.mp4 --extend --duration 8 --resolution 720p --download ./extended.mp4
 videodraft generate video "Make the lighting warmer" --model gemini-omni-1.2-flash --previous-interaction-id INTERACTION_ID --resolution 4K --download ./edited-turn.mp4 # Google conversational edit; add --extend --duration 8 to lengthen
-videodraft generate audio "Read this in a calm documentary voice" --voice vivi_mixed_en_zh_ja_es_id --download narration.mp3
-videodraft generate audio "Extend @Audio1 with soft rain" --ref-audio ./opening.wav --download extended.wav --format wav
+videodraft generate audio "A calm documentary narrator, mid-40s, low and warm, says: 'The river starts here.'" --download narration.mp3
+videodraft generate audio "Two speakers: the host uses reference audio 1, the guest reference audio 2. Host: 'Welcome.' Guest: 'Glad to be here.'" --ref-audio ./host.wav --ref-audio ./guest.mp3 --download interview.wav --format wav
 videodraft generate voiceover "Welcome to VideoDraft" --download welcome.mp3
 videodraft generate voiceover "Welcome to VideoDraft" --mode turbo --download welcome.mp3 # Eleven v4 Turbo: faster and cheaper
 videodraft generate music "minimal ambient, 60 BPM" --download bgm.mp3

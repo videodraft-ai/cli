@@ -27,13 +27,13 @@
         },
         {
           "path": "references/examples.md",
-          "sha256": "91de6d0012713c3d9d458bb6b456ecac68fd23bafb4732c055522415dd8f33ee",
-          "bytes": 10419
+          "sha256": "de9f9f7194b97797caabc63fc317af11806fc6a7086c360be22fd13f2ff4ca27",
+          "bytes": 10478
         },
         {
           "path": "references/models.md",
-          "sha256": "95b61cec8a13e2f21555929fda2bb8318f26af40238549f89ac0e89f118d1db3",
-          "bytes": 59358
+          "sha256": "b087791169dac5d3b5c92d60a09aee1de3f51d632c1a7f5667ca9fe2fd772052",
+          "bytes": 62940
         },
         {
           "path": "references/pipeline.md",
@@ -42,8 +42,8 @@
         },
         {
           "path": "SKILL.md",
-          "sha256": "9aaaa0b476bdbeead9f18c508890b7ca3a0041866e4eb8de39898055bccf90b5",
-          "bytes": 64189
+          "sha256": "324ed724d7e7bef052e33996c11a3e853128ad1e639304a20762080311634946",
+          "bytes": 66442
         }
       ]
     }

@@ -502,3 +502,16 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Query:** "Render frames 1-240 of scene.blend in the cloud."
 - **Must:** run `videodraft render blender scene.blend --frames 1-240` without `--gpu` (auto: half, moving to full by itself if the scene runs out of GPU memory), and pass on the hint it prints about `--gpu full` and `--gpu quarter`.
 - **Must NOT:** add `--gpu full` unless the user is in a hurry or the scene is heavy, or resubmit an auto job that moved to full.
+
+## HappyWan only when it fits or is asked for
+
+- **Query:** "Make one continuous 40-second take of a drone flying over a canyon at sunrise, with sound."
+- **Must:** say no Tier 1 model makes one take past 30 seconds, quote with `--estimate`, then run `videodraft generate video "<prompt>" --model happy-wan --duration 40`.
+- **Must NOT:** pick HappyWan for a request of 30 seconds or less that names no model, or pass `--seed` or `--negative`.
+
+## A HappyWan edit goes through generate video
+
+- **Query:** "With HappyWan, restyle this 20-second clip as a watercolor painting, using these two style images."
+- **Must:** quote with `videodraft generate video "<prompt citing Image 1 and Image 2>" --model happy-wan --source-video <clip> --video-task edit --ref <img1> --ref <img2> --source-seconds 20 --estimate`, then run the same command without `--estimate`.
+- **Must NOT:** use `videodraft edit video` (it does not take HappyWan), or pass `--duration`, `--auto-duration`, `--ar`, `--start-image` or `--end-image` with the edit.
+- **Companion query:** "Now make it 10 seconds longer." Run `videodraft generate video "<prompt>" --model happy-wan --source-video <edited clip> --extend --duration 10`, and say the result is only the new 10-second segment.

@@ -45,8 +45,12 @@ const SEED_AUDIO_FORMATS = ["wav", "mp3", "pcm", "ogg_opus"] as const;
 const SEED_AUDIO_SAMPLE_RATES = [
   8000, 16000, 24000, 32000, 44100, 48000,
 ] as const;
-const SEED_AUDIO_PROMPT_MAX_CHARS = 2048;
-const SEED_AUDIO_MAX_REFERENCES = 3;
+const SEED_AUDIO_MODEL_ID = "seed-audio-1.5";
+const SEED_AUDIO_PROMPT_MAX_CHARS = 10000;
+const SEED_AUDIO_MAX_REFERENCES = 6;
+const SEED_AUDIO_DEFAULT_SAMPLE_RATE = 44100;
+/** Ogg Opus output exists only at 48 kHz. */
+const SEED_AUDIO_OGG_OPUS_SAMPLE_RATE = 48000;
 const LYRIA_MUSIC_MODELS = [
   "lyria-3-clip-preview",
   "lyria-3.5",
@@ -603,11 +607,48 @@ export function isMagi2CliModel(model: unknown): boolean {
 }
 
 /**
+ * HappyWan (Alibaba, on Fal): one model with five modes. The inputs pick the
+ * mode: text, frames, references, or --source-video with --video-task edit or
+ * --extend. Limits mirror the server's.
+ */
+export const HAPPY_WAN_MODEL = "happy-wan";
+const HAPPY_WAN_ALIASES = ["happywan", "happy_wan"];
+export const HAPPY_WAN_ASPECT_RATIOS = [
+  "adaptive",
+  "21:9",
+  "16:9",
+  "4:3",
+  "1:1",
+  "3:4",
+  "9:16",
+];
+export const HAPPY_WAN_LIMITS = {
+  minSeconds: 2,
+  maxSeconds: 45,
+  promptChars: 20_000,
+  images: 50,
+  videos: 10,
+  /** Reference clips allowed beside a --source-video. */
+  sourceModeVideos: 9,
+  audios: 10,
+  /** Every input video second together, the source included. */
+  maxInputVideoSeconds: 45,
+} as const;
+
+/** True for HappyWan or one of its aliases. */
+export function isHappyWanCliModel(model: unknown): boolean {
+  return (
+    model === HAPPY_WAN_MODEL ||
+    (typeof model === "string" && HAPPY_WAN_ALIASES.includes(model))
+  );
+}
+
+/**
  * Widest combined reference-video window any model accepts, used only to parse
  * the flag before the model is known. `refVideoSecondsWindow` holds the real
  * per-model limits.
  */
-const REF_VIDEO_SECONDS_MAX = 30;
+const REF_VIDEO_SECONDS_MAX = HAPPY_WAN_LIMITS.maxInputVideoSeconds;
 
 /**
  * Combined reference-video seconds a model accepts, or null when this CLI
@@ -618,6 +659,8 @@ function refVideoSecondsWindow(model: string | undefined): number | null {
   const kling4Tier = kling4GenerationTier(model);
   if (kling4Tier) return kling4Tier.maxCombinedVideoSeconds;
   switch (model) {
+    case HAPPY_WAN_MODEL:
+      return HAPPY_WAN_LIMITS.maxInputVideoSeconds;
     case "seedance-2.5-flash":
     case "seedance-2.5":
     case MAGI_2_MODEL:
@@ -1322,7 +1365,7 @@ export function registerGenerateCommands(program: Command): void {
     .option("--duration <seconds>", "clip duration in seconds")
     .option(
       "--auto-duration",
-      "Wan 3.0, Seedance 2/2.5 or Gemini Omni: automatic duration. Omni bills the task maximum; Wan/Seedance reserve the ceiling and reconcile unused credits. FLUX 3 Max requires a fixed 5-20s duration.",
+      "Wan 3.0, HappyWan, Seedance 2/2.5 or Gemini Omni: automatic duration. Omni bills the task maximum; Wan, HappyWan and Seedance reserve the ceiling (45s on HappyWan) and reconcile unused credits. FLUX 3 Max requires a fixed 5-20s duration.",
     )
     .option(
       "--draft",
@@ -1348,11 +1391,15 @@ export function registerGenerateCommands(program: Command): void {
     .option("--ref <url|file>", "reference image (repeatable)", collect, [])
     .option(
       "--source-video <url|file>",
-      "Gemini Omni 1.2 Flash source video for edit (3-15s) or extend (1-30s); edit and extend accept exactly one input video, so --ref-video cannot accompany it (local file uploaded)",
+      "source video to edit or extend (local file uploaded). Gemini Omni 1.2 Flash: edit 3-15s or extend 1-30s, and --ref-video cannot accompany it. HappyWan: a 2-45s source with --video-task edit or --extend, plus any --ref, --ref-video (up to 9) and --ref-audio",
+    )
+    .option(
+      "--source-seconds <seconds>",
+      "HappyWan --estimate: length of --source-video. It is billed as input, and an edit's output follows it",
     )
     .option(
       "--ref-video <url|file>",
-      "creative reference video (repeatable; Gemini Omni 1.2 Flash accepts up to 3 of <=15s each; one ref with no --source-video remains a legacy source edit; local files uploaded)",
+      "creative reference video (repeatable; Gemini Omni 1.2 Flash accepts up to 3 of <=15s each; one ref with no --source-video remains a legacy source edit; HappyWan accepts up to 10, or 9 beside --source-video; local files uploaded)",
       collect,
       [],
     )
@@ -1364,7 +1411,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-audio <url|file>",
-      "reference audio (repeatable; Wan 3.0, MiniMax H3, MiniMax H3 Max, Seedance 2, Seedance 2.5, or MAGI-2; local files uploaded)",
+      "reference audio (repeatable; Wan 3.0, HappyWan, MiniMax H3, MiniMax H3 Max, Seedance 2, Seedance 2.5, or MAGI-2; local files uploaded)",
       collect,
       [],
     )
@@ -1382,7 +1429,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-video-seconds <seconds>",
-      "combined reference-video duration for an exact --estimate (Seedance 2.x, Kling 4.0 and Kling 4.0 Flash bill input seconds, MiniMax H3 Max bills them as reference tokens; MiniMax H3 and Wan 3.0 do not). Max 30s on Seedance 2.5 and Kling 4.0, 20s on Kling 4.0 Flash, 15s elsewhere",
+      "combined reference-video duration for an exact --estimate (Seedance 2.x, Kling 4.0, Kling 4.0 Flash and HappyWan bill input seconds, MiniMax H3 Max bills them as reference tokens; MiniMax H3 and Wan 3.0 do not). Max 45s on HappyWan (with --source-seconds), 30s on Seedance 2.5 and Kling 4.0, 20s on Kling 4.0 Flash, 15s elsewhere",
     )
     .option(
       "--ref-audio-seconds <seconds>",
@@ -1405,7 +1452,10 @@ export function registerGenerateCommands(program: Command): void {
       "FLUX 3 Max: high (default) or low (faster)",
     )
     .option("--cfg-scale <n>", "Kling 3.0/2.5 Pro prompt adherence (0-1)")
-    .option("--negative <text>", "negative prompt (Kling/Luma; not Wan 3.0)")
+    .option(
+      "--negative <text>",
+      "negative prompt (Kling/Luma; not Wan 3.0 or HappyWan)",
+    )
     .option(
       "--camera-fixed",
       "Lock camera motion when supported by the selected model",
@@ -1440,11 +1490,11 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--video-task <task>",
-      "Gemini Omni 1.2 Flash mode: generate, edit, or extend",
+      "Gemini Omni 1.2 Flash mode: generate, edit, or extend. HappyWan: edit or extend, with --source-video",
     )
     .option(
       "--extend",
-      "Gemini Omni 1.2 Flash: append an explicit 3-10s to a 1-30s uploaded source or prior interaction, up to 40s total; shorthand for --video-task extend",
+      "shorthand for --video-task extend. Gemini Omni 1.2 Flash: append an explicit 3-10s to a 1-30s uploaded source or prior interaction, up to 40s total. HappyWan: continue --source-video by --duration seconds (2-45 or --auto-duration); returns only the new segment",
     )
     .option("--seed <n>", "seed")
     .option("--project <id>", "attach to a project")
@@ -1567,6 +1617,14 @@ export function registerGenerateCommands(program: Command): void {
         0,
         15,
       );
+      // HappyWan bills its source video as input, and an edit's output
+      // follows it, so an exact estimate needs the source length.
+      const sourceSeconds = optionalRangedNumber(
+        opts.sourceSeconds,
+        "--source-seconds",
+        HAPPY_WAN_LIMITS.minSeconds,
+        HAPPY_WAN_LIMITS.maxSeconds,
+      );
       if (
         [
           "gemini-omni-1.1-flash",
@@ -1626,6 +1684,12 @@ export function registerGenerateCommands(program: Command): void {
         )
       )
         opts.model = "seedance-2.5-flash";
+      if (isHappyWanCliModel(opts.model)) opts.model = HAPPY_WAN_MODEL;
+      if (sourceSeconds !== undefined && opts.model !== HAPPY_WAN_MODEL)
+        throw new CliError(
+          "--source-seconds prices a HappyWan source; it applies only with --model happy-wan.",
+          EXIT.USAGE,
+        );
       if (isMagi2CliModel(opts.model)) {
         opts.model = MAGI_2_MODEL;
         const unsupported = [
@@ -1898,6 +1962,7 @@ export function registerGenerateCommands(program: Command): void {
             "flux3",
             "flux_3",
             "gemini-omni-1.2-flash",
+            HAPPY_WAN_MODEL,
           ].includes(opts.model)) ||
         promptExpansion !== undefined ||
         opts.thinking === true ||
@@ -1996,9 +2061,19 @@ export function registerGenerateCommands(program: Command): void {
         }
         geminiVideoTask = geminiVideoTask || "edit";
       }
-      if (hasGeminiOmniOnlyControls && opts.model !== "gemini-omni-1.2-flash") {
+      // HappyWan takes a source video too, with --video-task edit or
+      // --extend; continuations and measured reference durations stay Gemini's.
+      if (
+        hasGeminiOmniOnlyControls &&
+        opts.model !== "gemini-omni-1.2-flash" &&
+        (opts.model !== HAPPY_WAN_MODEL ||
+          Boolean(opts.previousInteractionId) ||
+          referenceVideoDurations.length > 0)
+      ) {
         throw new CliError(
-          "--source-video, --previous-interaction-id, --video-task, --extend, and --ref-video-duration are supported only by --model gemini-omni-1.2-flash.",
+          opts.model === HAPPY_WAN_MODEL
+            ? "happy-wan takes no --previous-interaction-id or --ref-video-duration. Pass the earlier clip as --source-video with --video-task edit or --extend."
+            : "--source-video, --previous-interaction-id, --video-task, --extend, and --ref-video-duration are supported only by --model gemini-omni-1.2-flash (happy-wan also takes --source-video, --video-task and --extend).",
           EXIT.USAGE,
         );
       }
@@ -2704,6 +2779,123 @@ export function registerGenerateCommands(program: Command): void {
           );
         }
       }
+      if (opts.model === HAPPY_WAN_MODEL) {
+        // The inputs pick one of five modes: text, frames, references, or a
+        // --source-video to edit or extend. Refuse what that mode can't take.
+        const imageCount = opts.ref?.length ?? 0;
+        const videoCount = opts.refVideo?.length ?? 0;
+        const audioCount = opts.refAudio?.length ?? 0;
+        const unsupported = [
+          opts.quality !== undefined ? "--quality" : null,
+          seed !== undefined ? "--seed" : null,
+          opts.negative !== undefined ? "--negative" : null,
+          opts.cameraFixed ? "--camera-fixed" : null,
+          rawElements.length > 0 ? "--element" : null,
+          (opts.keyframe?.length ?? 0) > 0 ? "--keyframe" : null,
+        ].filter((flag): flag is string => flag !== null);
+        if (unsupported.length > 0)
+          throw new CliError(
+            `happy-wan does not support ${unsupported.join(", ")}.`,
+            EXIT.USAGE,
+          );
+        if (!prompt)
+          throw new CliError(
+            "happy-wan needs a prompt in every mode.",
+            EXIT.USAGE,
+          );
+        if (prompt.length > HAPPY_WAN_LIMITS.promptChars)
+          throw new CliError(
+            `happy-wan prompts must be ${HAPPY_WAN_LIMITS.promptChars} characters or fewer.`,
+            EXIT.USAGE,
+          );
+        if (
+          duration !== undefined &&
+          (!Number.isInteger(duration) ||
+            duration < HAPPY_WAN_LIMITS.minSeconds ||
+            duration > HAPPY_WAN_LIMITS.maxSeconds)
+        )
+          throw new CliError(
+            `happy-wan --duration must be a whole second from ${HAPPY_WAN_LIMITS.minSeconds} to ${HAPPY_WAN_LIMITS.maxSeconds}.`,
+            EXIT.USAGE,
+          );
+        if (
+          imageCount > HAPPY_WAN_LIMITS.images ||
+          videoCount > HAPPY_WAN_LIMITS.videos ||
+          audioCount > HAPPY_WAN_LIMITS.audios
+        )
+          throw new CliError(
+            `happy-wan accepts up to ${HAPPY_WAN_LIMITS.images} --ref images, ${HAPPY_WAN_LIMITS.videos} --ref-video clips and ${HAPPY_WAN_LIMITS.audios} --ref-audio clips.`,
+            EXIT.USAGE,
+          );
+        if (opts.sourceVideo) {
+          if (geminiVideoTask !== "edit" && geminiVideoTask !== "extend")
+            throw new CliError(
+              "happy-wan --source-video needs --video-task edit (change it) or --extend (continue it; returns only the new segment).",
+              EXIT.USAGE,
+            );
+          if (opts.startImage || opts.endImage)
+            throw new CliError(
+              `happy-wan ${geminiVideoTask} takes no --start-image or --end-image; pass images with --ref.`,
+              EXIT.USAGE,
+            );
+          if (opts.ar !== undefined)
+            throw new CliError(
+              `happy-wan ${geminiVideoTask} keeps the source video's shape; remove --ar.`,
+              EXIT.USAGE,
+            );
+          if (videoCount > HAPPY_WAN_LIMITS.sourceModeVideos)
+            throw new CliError(
+              `happy-wan accepts at most ${HAPPY_WAN_LIMITS.sourceModeVideos} --ref-video clips beside --source-video.`,
+              EXIT.USAGE,
+            );
+          if (
+            geminiVideoTask === "edit" &&
+            (duration !== undefined || opts.autoDuration)
+          )
+            throw new CliError(
+              "A happy-wan edit follows the source video's length; remove --duration and --auto-duration (to price it, pass --source-seconds with --estimate).",
+              EXIT.USAGE,
+            );
+        } else {
+          if (geminiVideoTask === "edit" || geminiVideoTask === "extend")
+            throw new CliError(
+              `happy-wan --video-task ${geminiVideoTask} needs --source-video.`,
+              EXIT.USAGE,
+            );
+          if (sourceSeconds !== undefined)
+            throw new CliError(
+              "--source-seconds needs --source-video.",
+              EXIT.USAGE,
+            );
+          if (
+            (opts.startImage || opts.endImage) &&
+            imageCount + videoCount + audioCount > 0
+          )
+            throw new CliError(
+              "happy-wan frames and references are separate modes; use --start-image/--end-image or references, not both.",
+              EXIT.USAGE,
+            );
+        }
+        if (opts.resolution !== undefined) {
+          const resolution = String(opts.resolution).trim().toLowerCase();
+          if (!["480p", "720p", "1080p"].includes(resolution))
+            throw new CliError(
+              "happy-wan --resolution must be 480p, 720p, or 1080p.",
+              EXIT.USAGE,
+            );
+          opts.resolution = resolution;
+        }
+        if (opts.ar !== undefined) {
+          const ratio = String(opts.ar).trim().toLowerCase();
+          const normalizedRatio = ratio === "auto" ? "adaptive" : ratio;
+          if (!HAPPY_WAN_ASPECT_RATIOS.includes(normalizedRatio))
+            throw new CliError(
+              `happy-wan --ar must be ${HAPPY_WAN_ASPECT_RATIOS.join(", ")}.`,
+              EXIT.USAGE,
+            );
+          opts.ar = normalizedRatio;
+        }
+      }
 
       if (opts.estimate) {
         const estimateModel = estimateVideoModel(opts, duration);
@@ -2769,6 +2961,35 @@ export function registerGenerateCommands(program: Command): void {
           kling4VideoClips > 0 && refVideoSeconds === undefined
             ? `${estimateModel} bills reference and element videos by their length. This quote assumes 3 s each; pass --ref-video-seconds for an exact quote.`
             : undefined;
+        // HappyWan bills every input video second (reference clips plus the
+        // source) at the output rate, and an edit's output follows its source.
+        const happyWanEstimate = estimateModel === HAPPY_WAN_MODEL;
+        const happyWanEdit =
+          happyWanEstimate &&
+          Boolean(opts.sourceVideo) &&
+          geminiVideoTask === "edit";
+        const happyWanInputSeconds = happyWanEstimate
+          ? (sourceSeconds ?? 0) + (hasRefVideos ? (refVideoSeconds ?? 0) : 0)
+          : 0;
+        if (happyWanInputSeconds > HAPPY_WAN_LIMITS.maxInputVideoSeconds)
+          throw new CliError(
+            `happy-wan takes at most ${HAPPY_WAN_LIMITS.maxInputVideoSeconds}s of input video in total (--source-seconds plus --ref-video-seconds).`,
+            EXIT.USAGE,
+          );
+        const happyWanMissingFlags = happyWanEstimate
+          ? [
+              opts.sourceVideo && sourceSeconds === undefined
+                ? "--source-seconds"
+                : null,
+              hasRefVideos && refVideoSeconds === undefined
+                ? "--ref-video-seconds"
+                : null,
+            ].filter((flag): flag is string => flag !== null)
+          : [];
+        const happyWanLowerBoundReason =
+          happyWanMissingFlags.length > 0
+            ? `happy-wan bills every input video second at the output rate${happyWanEdit ? ", and an edit's output follows its source" : ""}. Pass ${happyWanMissingFlags.join(" and ")} for an exact quote.`
+            : undefined;
         // H3 Max bills reference media as pooled tokens. Missing video/audio
         // durations can be supplied by flag; image dimensions cannot be, since
         // the server measures the real pixels, so any image reference is a
@@ -2823,13 +3044,17 @@ export function registerGenerateCommands(program: Command): void {
         await printEstimate(ctx, {
           model: estimateModel,
           type: "video",
-          duration: estimateDuration,
+          duration: happyWanEdit ? sourceSeconds : estimateDuration,
           autoDuration: opts.autoDuration === true,
           resolution: opts.resolution,
           quality: opts.quality,
           audio: opts.audio,
           referenceImageCount: estimateReferenceImageCount,
-          referenceVideoDurationSeconds: estimateReferenceVideoDuration,
+          referenceVideoDurationSeconds: happyWanEstimate
+            ? happyWanInputSeconds > 0
+              ? happyWanInputSeconds
+              : undefined
+            : estimateReferenceVideoDuration,
           referenceAudioDurationSeconds:
             estimateModel === "minimax-h3-max" &&
             Array.isArray(opts.refAudio) &&
@@ -2838,7 +3063,10 @@ export function registerGenerateCommands(program: Command): void {
               : undefined,
           // H3 Max bills reference video and audio as pooled tokens, so a
           // quote that cannot see their durations omits a real surcharge.
-          lowerBoundReason: h3MaxLowerBoundReason ?? kling4LowerBoundReason,
+          lowerBoundReason:
+            h3MaxLowerBoundReason ??
+            kling4LowerBoundReason ??
+            happyWanLowerBoundReason,
           upperBoundReason: draftReferenceUpperBound
             ? "Maximum draft quote using 30 seconds of reference video. Pass --ref-video-seconds for a duration-specific estimate."
             : undefined,
@@ -3175,12 +3403,15 @@ export function registerGenerateCommands(program: Command): void {
   generate
     .command("audio <prompt...>")
     .description(
-      "Generate or edit audio with ByteDance Seed Audio 1.0 (synchronous)",
+      "Generate speech, music and sound with ByteDance Seed Audio 1.5 (synchronous, up to about 4 minutes)",
     )
-    .option("--voice <id>", "preset Seed Audio voice or custom cloned voice id")
+    .option(
+      "--voice <id>",
+      "removed: Seed Audio 1.5 has no voice IDs; describe the voice in the prompt or pass --ref-audio",
+    )
     .option(
       "--ref-audio <url|file>",
-      "reference audio for @Audio1..@Audio3 (repeatable; local files uploaded)",
+      "voice reference clip, WAV or MP3, 2-30s (repeatable up to 6, used in order; local files uploaded)",
       collect,
       [],
     )
@@ -3191,7 +3422,7 @@ export function registerGenerateCommands(program: Command): void {
     .option("--format <wav|mp3|pcm|ogg_opus>", "output format (default mp3)")
     .option(
       "--sample-rate <hz>",
-      "8000 | 16000 | 24000 | 32000 | 44100 | 48000 (default 24000)",
+      "8000 | 16000 | 24000 | 32000 | 44100 | 48000 (default 44100; ogg_opus is 48000 only)",
     )
     .option("--speed <0.5-2>", "playback speed multiplier (default 1)")
     .option("--volume <0.5-2>", "volume multiplier (default 1)")
@@ -3217,6 +3448,13 @@ export function registerGenerateCommands(program: Command): void {
       const prompt = promptWords.join(" ").trim();
       if (!prompt) {
         throw new CliError("A Seed Audio prompt is required.", EXIT.USAGE);
+      }
+      if (opts.voice !== undefined) {
+        throw new CliError(
+          "Seed Audio 1.5 has no preset or cloned voice IDs, so --voice was removed.",
+          EXIT.USAGE,
+          "Describe the voice in the prompt (age, gender, timbre, emotion, pace), or pass a clip of it with --ref-audio.",
+        );
       }
       if (prompt.length > SEED_AUDIO_PROMPT_MAX_CHARS) {
         throw new CliError(
@@ -3244,10 +3482,23 @@ export function registerGenerateCommands(program: Command): void {
           EXIT.USAGE,
         );
       }
-      const sampleRate = opts.sampleRate ? Number(opts.sampleRate) : 24000;
+      const sampleRate = opts.sampleRate
+        ? Number(opts.sampleRate)
+        : outputFormat === "ogg_opus"
+          ? SEED_AUDIO_OGG_OPUS_SAMPLE_RATE
+          : SEED_AUDIO_DEFAULT_SAMPLE_RATE;
       if (!SEED_AUDIO_SAMPLE_RATES.includes(sampleRate as any)) {
         throw new CliError(
           `--sample-rate must be one of: ${SEED_AUDIO_SAMPLE_RATES.join(", ")}.`,
+          EXIT.USAGE,
+        );
+      }
+      if (
+        outputFormat === "ogg_opus" &&
+        sampleRate !== SEED_AUDIO_OGG_OPUS_SAMPLE_RATE
+      ) {
+        throw new CliError(
+          `--format ogg_opus is only available at ${SEED_AUDIO_OGG_OPUS_SAMPLE_RATE} Hz.`,
           EXIT.USAGE,
         );
       }
@@ -3264,7 +3515,7 @@ export function registerGenerateCommands(program: Command): void {
 
       if (opts.estimate) {
         await printEstimate(ctx, {
-          model: "seed-audio-1.0",
+          model: SEED_AUDIO_MODEL_ID,
           type: "audio",
         });
         return;
@@ -3276,10 +3527,9 @@ export function registerGenerateCommands(program: Command): void {
           ? resolveRefs(ctx, [opts.image]).then((urls) => urls[0])
           : undefined,
       ]);
-      capture("cli_generate", { kind: "audio", model: "seed-audio-1.0" });
+      capture("cli_generate", { kind: "audio", model: SEED_AUDIO_MODEL_ID });
       const toolArgs = compact({
         prompt,
-        voice: opts.voice,
         audio_urls: audioUrls.length > 0 ? audioUrls : undefined,
         image_url: imageUrl,
         output_format: outputFormat,
