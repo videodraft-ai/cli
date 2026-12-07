@@ -373,14 +373,14 @@ const seedAudio = JSON.parse(
   await run([
     "generate",
     "audio",
-    "Continue",
-    "@Audio1",
-    "with",
-    "rain",
+    "The",
+    "narrator",
+    "uses",
+    "reference",
+    "audio",
+    "1",
     "--ref-audio",
     `${baseUrl}/file.wav`,
-    "--voice",
-    "vivi_mixed_en_zh_ja_es_id",
     "--format",
     "wav",
     "--sample-rate",
@@ -397,7 +397,7 @@ const seedAudio = JSON.parse(
   ]),
 );
 assert.deepEqual(seedAudio.received.audio_urls, [`${baseUrl}/file.wav`]);
-assert.equal(seedAudio.received.voice, "vivi_mixed_en_zh_ja_es_id");
+assert.equal("voice" in seedAudio.received, false);
 assert.equal(seedAudio.received.output_format, "wav");
 assert.equal(seedAudio.received.sample_rate, 48000);
 assert.equal(seedAudio.received.speed, 1.1);

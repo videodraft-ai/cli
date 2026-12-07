@@ -510,7 +510,7 @@ describe("generate --estimate model selection", () => {
     await runGenerate(["generate", "audio", "calm narration", "--estimate"]);
 
     expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
-      model_id: "seed-audio-1.0",
+      model_id: "seed-audio-1.5",
       type: "audio",
     });
   });
@@ -523,17 +523,16 @@ describe("generate --estimate model selection", () => {
     await runGenerate([
       "generate",
       "audio",
-      "Continue",
-      "@Audio1",
-      "under",
-      "the",
-      "dialogue",
+      "The",
+      "narrator",
+      "uses",
+      "reference",
+      "audio",
+      "1",
       "--ref-audio",
       "https://cdn.example.test/one.wav",
       "--ref-audio",
       "https://cdn.example.test/two.mp3",
-      "--voice",
-      "voice_custom_1",
       "--format",
       "ogg_opus",
       "--sample-rate",
@@ -554,8 +553,7 @@ describe("generate --estimate model selection", () => {
 
     expect(mocks.callTool).toHaveBeenCalledOnce();
     expect(mocks.callTool).toHaveBeenCalledWith("generate_audio", {
-      prompt: "Continue @Audio1 under the dialogue",
-      voice: "voice_custom_1",
+      prompt: "The narrator uses reference audio 1",
       audio_urls: [
         "https://cdn.example.test/one.wav",
         "https://cdn.example.test/two.mp3",
@@ -601,24 +599,63 @@ describe("generate --estimate model selection", () => {
     expect(mocks.callTool).not.toHaveBeenCalled();
   });
 
-  it("rejects more than three Seed Audio references before calling MCP", async () => {
+  it("rejects more than six Seed Audio references before calling MCP", async () => {
     await expect(
       runGenerate([
         "generate",
         "audio",
         "Blend the references",
-        "--ref-audio",
-        "https://cdn.example.test/one.wav",
-        "--ref-audio",
-        "https://cdn.example.test/two.wav",
-        "--ref-audio",
-        "https://cdn.example.test/three.wav",
-        "--ref-audio",
-        "https://cdn.example.test/four.wav",
+        ...[1, 2, 3, 4, 5, 6, 7].flatMap((n) => [
+          "--ref-audio",
+          `https://cdn.example.test/${n}.wav`,
+        ]),
       ]),
-    ).rejects.toThrow("Seed Audio accepts at most 3 --ref-audio values");
+    ).rejects.toThrow("Seed Audio accepts at most 6 --ref-audio values");
 
     expect(mocks.callTool).not.toHaveBeenCalled();
+  });
+
+  it("refuses the removed Seed Audio --voice before calling MCP", async () => {
+    await expect(
+      runGenerate([
+        "generate",
+        "audio",
+        "calm narration",
+        "--voice",
+        "vivi_mixed_en_zh_ja_es_id",
+      ]),
+    ).rejects.toThrow("Seed Audio 1.5 has no preset or cloned voice IDs");
+
+    expect(mocks.callTool).not.toHaveBeenCalled();
+  });
+
+  it("defaults Seed Audio to 44.1 kHz, and Ogg Opus to its only rate, 48 kHz", async () => {
+    mocks.callTool.mockResolvedValue({
+      audioUrl: "https://cdn.example.test/out.mp3",
+    });
+    await runGenerate(["generate", "audio", "calm narration"]);
+    await runGenerate([
+      "generate",
+      "audio",
+      "calm narration",
+      "--format",
+      "ogg_opus",
+    ]);
+
+    expect(
+      mocks.callTool.mock.calls.map(([, args]) => args.sample_rate),
+    ).toEqual([44100, 48000]);
+    await expect(
+      runGenerate([
+        "generate",
+        "audio",
+        "calm narration",
+        "--format",
+        "ogg_opus",
+        "--sample-rate",
+        "24000",
+      ]),
+    ).rejects.toThrow("--format ogg_opus is only available at 48000 Hz");
   });
 });
 

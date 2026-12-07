@@ -5,6 +5,66 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-08
+
+### Added
+
+- `generate video --model happy-wan` (HappyWan; `happywan` and `happy_wan`
+  also work). The inputs pick the mode: text alone; `--start-image` and/or
+  `--end-image` (a last frame alone works); up to 50 `--ref` images, 10
+  `--ref-video` and 10 `--ref-audio` clips; or a 2-45 second
+  `--source-video` with `--video-task edit` (the output follows the source
+  length) or `--extend` (returns only the new segment). 2-45 seconds or
+  `--auto-duration`, 480p/720p/1080p (720p default), optional audio. All
+  input video together is at most 45 seconds. Seeds, negative prompts,
+  quality tiers, frames mixed with references, and `--duration` or `--ar` on
+  an edit are refused before anything is charged.
+- `generate video --source-seconds <seconds>`: the source length for an
+  exact HappyWan `--estimate`. HappyWan bills every input video second at the
+  output rate, so a quote without `--source-seconds` or `--ref-video-seconds`
+  is a lower bound and says so.
+- `edit video --model happy-wan` exits with a usage error that points to
+  `generate video --source-video <video> --video-task edit`.
+
+### Changed
+
+- `generate audio` runs on ByteDance Seed Audio 1.5, which replaced Seed
+  Audio 1.0 on the server (`seed-audio-1.5`; `--estimate` quotes it). Output
+  runs up to about four minutes (about 600 words of speech; split longer
+  scripts), prompts up to 10,000 characters, and up to six
+  `--ref-audio` clips (WAV or MP3, 2-30 seconds and 15 MB each) set speaker
+  voices in the order given. Describe each voice in the prompt and say which
+  speaker uses which clip ("reference audio 1").
+- `--sample-rate` defaults to 44100 Hz. `--format ogg_opus` is 48000 Hz only:
+  that is its default, and any other rate is refused.
+- The skill puts `happy-wan` in Tier 1, after Gemini Omni Flash and Seedance
+  2.5, but never as the default: agents pick it for single takes longer than
+  30 seconds (up to 45) or to edit or extend a 2-45 second source. Its
+  aspect ratio defaults to 16:9; `--ar adaptive` follows the frames or
+  references.
+
+### Removed
+
+- `generate audio --voice`: Seed Audio 1.5 has no preset or cloned voice IDs.
+  The flag now exits with a usage error that says to describe the voice in the
+  prompt or pass `--ref-audio`. Older CLIs that send a voice get the same
+  message from the server.
+
+### Compatibility
+
+- HappyWan needs the VideoDraft backend release that adds it. Until then the
+  server refuses `happy-wan` before charging anything.
+- Seed Audio 1.5 needs the VideoDraft backend release that adds it, which
+  deploys separately. Until then the server still runs 1.0: `--estimate` and
+  `costs seed-audio-1.5` fail with an unsupported model error, and more than
+  three `--ref-audio` clips or prompts over 2,048 characters are refused
+  before anything is charged.
+- Older CLIs keep working against the new backend and run on 1.5, except
+  that the server refuses `--voice` and PCM or Ogg reference clips before
+  charging anything.
+- The CLI bundled inside an installed VideoDraft macOS app updates with the
+  desktop app; publishing this npm package does not replace that binary.
+
 ## [0.45.0] - 2026-11-30
 
 ### Added
