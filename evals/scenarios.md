@@ -113,13 +113,13 @@ Each scenario: the request, and what a correct run must and must not do.
 ## 14. Multi-shot character video uses a reference-first grid
 
 - **Query:** "Make a three-shot sequence of the same detective entering an apartment, searching the desk, and finding a key. Keep him consistent."
-- **Must:** create/reuse a project, generate the shot images with Nano Banana 2.1 grid mode, then use the decoded shot images as start frames or references for the motion clips.
+- **Must:** create/reuse a project, generate the shot images with Nano Banana 3 grid mode, then use the decoded shot images as start frames or references for the motion clips.
 - **Must NOT:** independently generate three text-only video clips with no shared visual anchor.
 
 ## 15. Talking-head without a portrait creates the avatar first
 
 - **Query:** "Make a vertical talking-head video explaining compound interest. Create the presenter too."
-- **Must:** generate a clear front-facing 9:16 portrait with `nano-banana-2.1`, wait for its finished URL/file, then use it with `videodraft avatar create` and render at 720p with VEED Fabric. Confirm the combined generation and render spend.
+- **Must:** generate a clear front-facing 9:16 portrait with `nano-banana-3`, wait for its finished URL/file, then use it with `videodraft avatar create` and render at 720p with VEED Fabric. Confirm the combined generation and render spend.
 - **Must NOT:** call generic `generate video` or attempt the avatar render without a character image.
 
 ## 16. Image quality enhancement uses Topaz
@@ -150,7 +150,7 @@ Each scenario: the request, and what a correct run must and must not do.
 
 - **Query:** "Use GPT Image 2 to make a consistent three-shot storyboard of the same detective."
 - **Must:** preserve `gpt-image-2` for the shot-image/grid generation and use the decoded shots as later video references.
-- **Must NOT:** silently replace the requested image model with GPT Image 2.6 or Nano Banana 2.1.
+- **Must NOT:** silently replace the requested image model with GPT Image 2.6 or Nano Banana 3.
 
 ## 20. Incompatible explicit model is explained, not silently replaced
 
@@ -365,8 +365,8 @@ Each scenario: the request, and what a correct run must and must not do.
 ## A dense infographic gets more thinking
 
 - **Query:** "Make an infographic poster that explains the water cycle in five labeled steps."
-- **Must:** run `videodraft generate image` with Nano Banana 2.1 (the default, or `--model nano-banana-2.1`) and `--thinking-level high` (or `medium`), and quote the price from `--estimate`.
-- **Must NOT:** pass `--temperature` to Nano Banana 2.1, pass `--thinking-level` to another model, or say thinking costs extra.
+- **Must:** run `videodraft generate image` with Nano Banana 3 (the default, or `--model nano-banana-3`) and `--thinking-level high` (or `medium`), and quote the price from `--estimate`.
+- **Must NOT:** pass `--temperature` to Nano Banana 3 or 2.1, pass `--thinking-level` to a model other than Nano Banana 3 or 2.1, or say thinking costs extra.
 
 ## A voice request searches the live catalog
 
@@ -515,3 +515,21 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Must:** quote with `videodraft generate video "<prompt citing Image 1 and Image 2>" --model happy-wan --source-video <clip> --video-task edit --ref <img1> --ref <img2> --source-seconds 20 --estimate`, then run the same command without `--estimate`.
 - **Must NOT:** use `videodraft edit video` (it does not take HappyWan), or pass `--duration`, `--auto-duration`, `--ar`, `--start-image` or `--end-image` with the edit.
 - **Companion query:** "Now make it 10 seconds longer." Run `videodraft generate video "<prompt>" --model happy-wan --source-video <edited clip> --extend --duration 10`, and say the result is only the new 10-second segment.
+
+## Nano Banana 2.1 by name stays on 2.1
+
+- **Query:** "Use Nano Banana 2.1 to make a 16:9 thumbnail of a lighthouse at dusk."
+- **Must:** run `videodraft generate image "<prompt>" --model nano-banana-2.1 --ar 16:9`.
+- **Must NOT:** switch to the default `nano-banana-3`, or pass `--background`, `--resolution 8K` or a 4:1, 1:4, 8:1 or 1:8 ratio to 2.1.
+
+## A transparent cutout comes from Nano Banana 3
+
+- **Query:** "Make a sticker of a cartoon cactus with a transparent background."
+- **Must:** run `videodraft generate image "<prompt>" --background transparent` on Nano Banana 3 (the default, or `--model nano-banana-3`) and keep the `.png` extension when downloading.
+- **Must NOT:** generate an opaque image and then pay for `remove-background`, or pass `--background transparent` to Nano Banana 2.1.
+
+## An 8K still warns about the wait
+
+- **Query:** "Generate an 8K poster-size image of a misty mountain range."
+- **Must:** quote with `videodraft generate image "<prompt>" --resolution 8K --estimate`, then run it on Nano Banana 3 (the CLI waits up to 20 minutes for 8K).
+- **Must NOT:** pick another model for 8K, or resubmit while the job is still running.

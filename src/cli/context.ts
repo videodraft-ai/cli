@@ -158,6 +158,21 @@ export function buildContext(command: Command): CommandContext {
   };
 }
 
+/**
+ * The worker gives each 8K Nano Banana 3 image up to 13 minutes, so an 8K
+ * wait lasts at least 20 minutes unless --wait-timeout was given.
+ */
+export function imageWaitContext(
+  ctx: CommandContext,
+  resolution: unknown,
+): CommandContext {
+  const eightK =
+    typeof resolution === "string" && resolution.trim().toUpperCase() === "8K";
+  return eightK && ctx.flags.waitTimeout === undefined
+    ? { ...ctx, timeoutMs: Math.max(ctx.timeoutMs, 1_200_000) }
+    : ctx;
+}
+
 /** Commander collector for repeatable options (--ref a --ref b). */
 export function collect(value: string, previous: string[] = []): string[] {
   return [...previous, value];

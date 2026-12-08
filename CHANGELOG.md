@@ -5,6 +5,50 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-09
+
+### Added
+
+- Nano Banana 3 (`nano-banana-3`) is the default image model for
+  `generate image`, its `--estimate`, and the `shots --estimate` fallback.
+  It takes up to 14 `--ref` images and one `--video-ref`, `--resolution
+  1K|2K|4K|8K`, the 2.1 aspect ratios plus `4:1`, `1:4`, `8:1` and `1:8`,
+  `--background auto|opaque|transparent` (transparent returns a PNG with
+  alpha), `--thinking-level minimal|medium|high` and
+  `--google-search-grounding`. Thinking, web search and backgrounds cost
+  nothing extra.
+- For an 8K `generate image` run the CLI waits up to 20 minutes instead of
+  10, unless `--wait-timeout` is set. 8K is for standalone images: `shots`,
+  storyboard shots and Elements stop at 4K, and shots take no `--background`.
+
+### Changed
+
+- Nano Banana 2.1 is no longer the default but stays Tier 1, and
+  `--model nano-banana-2.1` still runs it.
+- A personal Pika key refuses Nano Banana 3 with `--video-ref` or web search;
+  a personal Fal key runs every option, with videos of at most 15 MB.
+- The skill puts `nano-banana-3` first in Tier 1, uses it for continuity
+  stills, grids and avatar portraits, and points transparent-background
+  requests at `--background transparent` instead of a paid background
+  removal.
+- The editor reference says volume keyframes, like clip volume, boost up to
+  `5.62` (+15 dB).
+
+### Compatibility
+
+- Nano Banana 3 needs the VideoDraft backend release that adds it, which
+  deploys separately. Until then the server keeps Nano Banana 2.1 as its
+  default: plain `generate image` runs on 2.1, `--estimate` without
+  `--model` fails with an unsupported model error (add
+  `--model nano-banana-2.1` for a quote), and `--model nano-banana-3`,
+  `--resolution 8K` or `--background opaque|transparent` on the default are
+  refused before anything is charged.
+- Older CLIs keep working against the new backend, where plain
+  `generate image` runs on Nano Banana 3. Their `--estimate` without
+  `--model` still quotes Nano Banana 2.1, which costs the same up to 4K.
+- The CLI bundled inside an installed VideoDraft macOS app updates with the
+  desktop app; publishing this npm package does not replace that binary.
+
 ## [0.46.0] - 2026-12-08
 
 ### Added
