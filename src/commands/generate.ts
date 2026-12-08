@@ -18,6 +18,7 @@ import {
   buildContext,
   collect,
   compact,
+  imageWaitContext,
   sessionArg,
   type CommandContext,
 } from "../cli/context.js";
@@ -707,7 +708,7 @@ function optionalSeed(value: unknown): number | undefined {
   return parsed;
 }
 
-/** --thinking-level: minimal, medium or high (Nano Banana 2.1), or undefined. */
+/** --thinking-level: minimal, medium or high (Nano Banana 3 and 2.1), or undefined. */
 function optionalThinkingLevel(
   value: unknown,
 ): "minimal" | "medium" | "high" | undefined {
@@ -1089,13 +1090,19 @@ export function registerGenerateCommands(program: Command): void {
     .description("Generate an image (async; waits by default)")
     .option(
       "--model <id|name>",
-      "image model id or display name (default nano-banana-2.1); run `videodraft models image`",
+      "image model id or display name (default nano-banana-3); run `videodraft models image`",
     )
-    .option("--ar <ratio>", 'aspect ratio, e.g. "16:9" (FLUX 3 also "auto")')
-    .option("--resolution <res>", 'e.g. "1K", "1.5K", "2K", "4K"')
+    .option(
+      "--ar <ratio>",
+      'aspect ratio, e.g. "16:9" (Nano Banana 3 also "4:1", "1:4", "8:1", "1:8"; FLUX 3 also "auto")',
+    )
+    .option(
+      "--resolution <res>",
+      'e.g. "1K", "1.5K", "2K", "4K", or "8K" on Nano Banana 3',
+    )
     .option(
       "--background <mode>",
-      "Ideogram 4.6 generation and regular edits: opaque or transparent. Seedream 5.5 also accepts auto.",
+      "Nano Banana 3 and Seedream 5.5: auto, opaque or transparent. Ideogram 4.6 generation and regular edits: opaque or transparent.",
     )
     .option("--format <format>", "Seedream 5.5 output: png (default) or jpeg")
     .option(
@@ -1108,15 +1115,15 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--temperature <n>",
-      "Nano Banana Pro/2 creativity (0-2); not on 2.1",
+      "Nano Banana Pro/2 creativity (0-2); not on 3 or 2.1",
     )
     .option(
       "--google-search-grounding <true|false>",
-      "Nano Banana 2.1/Pro/2 Google Search grounding",
+      "Nano Banana 3/2.1/Pro/2 Google Search grounding (no extra charge)",
     )
     .option(
       "--thinking-level <level>",
-      "Nano Banana 2.1 thinking: minimal (default) | medium | high (slower; complex layouts, dense text; no extra charge)",
+      "Nano Banana 3 and 2.1 thinking: minimal (default) | medium | high (slower; complex layouts, dense text; no extra charge)",
     )
     .option("--horizontal-angle <degrees>", "Qwen horizontal rotation (0-360)")
     .option("--vertical-angle <degrees>", "Qwen elevation (-30 to 90)")
@@ -1156,7 +1163,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--video-ref <url|file>",
-      "video reference, nano-banana-2.1 and nano-banana-2 only (http(s)/gs:///YouTube, or local file)",
+      "video reference, nano-banana-3, nano-banana-2.1 and nano-banana-2 only (http(s)/gs:///YouTube, or local file)",
     )
     .option(
       "--source-image <url|file>",
@@ -1276,7 +1283,7 @@ export function registerGenerateCommands(program: Command): void {
         await printEstimate(ctx, {
           // Cost lookup needs a concrete model. Keep runtime generation
           // model-less so the server can still make its task-aware choice.
-          model: opts.model ?? "nano-banana-2.1",
+          model: opts.model ?? "nano-banana-3",
           type: "image",
           aspectRatio: opts.ar,
           resolution: opts.resolution,
@@ -1342,7 +1349,7 @@ export function registerGenerateCommands(program: Command): void {
           shot_index: opts.shot !== undefined ? Number(opts.shot) : undefined,
         }),
       );
-      await handleAsyncJob(ctx, submitted, {
+      await handleAsyncJob(imageWaitContext(ctx, opts.resolution), submitted, {
         wait: opts.wait !== false,
         download: opts.download,
         label:

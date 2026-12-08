@@ -251,6 +251,12 @@ const me = await client.callTool("whoami");
 
 MIT © VideoDraft
 
+Nano Banana 3 (`nano-banana-3`) is the default image model. It takes up to 14 references and one `--video-ref`, `--resolution 1K|2K|4K|8K`, the usual aspect ratios plus `4:1`, `1:4`, `8:1` and `1:8`, `--background auto|opaque|transparent` and `--thinking-level minimal|medium|high`. For 8K the CLI waits up to 20 minutes. Nano Banana 2.1 (`nano-banana-2.1`) stays available by name.
+
+```bash
+videodraft generate image "A cartoon cactus sticker" --background transparent --download ./out/cactus.png
+```
+
 GPT Image 2.6 Flare (`gpt-image-2.6-flare`) and Sunburst (`gpt-image-2.6-sunburst`) replace GPT Image 2.5 and stay Tier 1: Flare for fast everyday generation and editing, readable text and precise composition, Sunburst when extra precision or detail matters. Both take up to 16 references, 1-4 outputs, 1K/2K/4K, 10 aspect ratios and quality auto/low/medium/high/xhigh/max (auto is priced at max; low and medium are only modestly cheaper than high). PNG output, no seed. A Pika key needs an explicit quality. Older scripts that pass a 2.5 id run on the matching 2.6 model. MCP uses `reference_images`, `num_images`, `resolution`, `aspect_ratio` and `quality`; the CLI uses `--ref`, `--num`, `--resolution`, `--ar` and `--quality`.
 
 GPT Image 2.6 also makes looping animated GIFs: add `--gif` (MCP `output_format: "gif"`), with `--frames 2-16` (`frame_count`, default 8) and `--frame-ms 20-2000` (`frame_duration_ms`, default 120). Frame size follows `--ar`, and `--resolution` does not apply. 2-8 frames cost the same; check with `--estimate`. Downloads keep the `.gif` extension. A Pika key cannot make GIFs.

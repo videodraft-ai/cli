@@ -81,7 +81,7 @@ When the user has no portrait, generate a clear front-facing avatar image first.
 ```bash
 videodraft generate image \
   "Front-facing head-and-shoulders portrait of a friendly coffee expert, direct eye contact, natural expression, clean studio background" \
-  --model nano-banana-2.1 --ar 9:16 --download ./media/avatar.png
+  --model nano-banana-3 --ar 9:16 --download ./media/avatar.png
 
 SCRIPT=$(videodraft avatar script "why our espresso subscription saves you money" --style ad-style --json | jq -r .script)
 AVATAR=$(videodraft avatar create ./media/avatar.png --script "$SCRIPT" --voice elevenlabs-kPzsL2i3teMYv0FxEYQ6 --ar 9:16 --json | jq -r .avatar_video_id)
@@ -166,6 +166,13 @@ videodraft export "$PROJECT" --download changelog.mp4 --wait-timeout 30m
 videodraft generate image "logo concept: minimalist fox, geometric" --num 4 --download "./concepts/{job_id}_{index}.{ext}" --json
 # Show all 4 to the user; regenerate the chosen one at higher res:
 videodraft generate image "<same prompt>" --model nano-banana-pro --resolution 4K
+```
+
+For a cutout to layer over other footage, ask Nano Banana 3 for a transparent background (a PNG with alpha):
+
+```bash
+videodraft generate image "matte black espresso grinder, product shot" \
+  --model nano-banana-3 --background transparent --download ./media/grinder.png
 ```
 
 ## 6. Reaching tools without a curated command

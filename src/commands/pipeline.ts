@@ -5,7 +5,7 @@
  */
 
 import { Option, type Command } from "commander";
-import { buildContext, compact } from "../cli/context.js";
+import { buildContext, compact, imageWaitContext } from "../cli/context.js";
 import { emit, fmt, note, spinner } from "../cli/output.js";
 import {
   extractOutputUrls,
@@ -158,7 +158,10 @@ export function registerPipelineCommands(program: Command): void {
       "image model id or display name; run `videodraft models image`",
     )
     .option("--ar <ratio>", "aspect ratio override")
-    .option("--resolution <res>", "image resolution, such as 1K, 2K, 4K")
+    .option(
+      "--resolution <res>",
+      "image resolution, such as 1K, 2K, 4K (shots stop at 4K, even on Nano Banana 3)",
+    )
     .option(
       "--background <mode>",
       "Ideogram 4.6: opaque or transparent. Seedream 5.5 also accepts auto.",
@@ -194,7 +197,7 @@ export function registerPipelineCommands(program: Command): void {
           model_id:
             opts.model ??
             project?.storyboard?.settings?.defaultImageModel ??
-            "nano-banana-2.1",
+            "nano-banana-3",
           type: "image",
           aspect_ratio:
             opts.ar ??
@@ -291,7 +294,7 @@ export function registerPipelineCommands(program: Command): void {
       try {
         const resultMap = await pollGenerationsBatch(ctx.client, jobIds, {
           intervalMs: ctx.intervalMs,
-          timeoutMs: ctx.timeoutMs,
+          timeoutMs: imageWaitContext(ctx, opts.resolution).timeoutMs,
           adaptive: ctx.adaptive,
           onTick: (progress) =>
             spin.update(`Generating shot images — ${progress}`),

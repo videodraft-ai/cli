@@ -122,7 +122,7 @@ Do not substitute a hosted project ID for a native project. A hosted project can
 - Send writes serially. Parallel writes against one project race each other's context.
 - A refused call answers `status: "rejected"`: nothing changed, so fix what the message names and send it again. A service write that answers `failed` may have applied before a save or connection failed; inspect before repeating it.
 - Use `inspect` for detail and verification: `timeline` for exact clip and track properties, `frame` for rendered frames of the composited result, `media` before describing source content, `color` for scopes, and `transcript` to locate spoken words.
-- Clip `volume` is linear gain: `0` is silent, `1` plays the clip as recorded, and up to `5.62` (+15 dB) boosts it. Volume keyframes stay `0` to `1`. Boost sparingly and read the export check, which reports clipping.
+- Clip `volume` and volume keyframes are linear gain: `0` is silent, `1` plays the clip as recorded, and up to `5.62` (+15 dB) boosts it. Boost sparingly and read the export check, which reports clipping.
 
 ## Edit with recipes
 

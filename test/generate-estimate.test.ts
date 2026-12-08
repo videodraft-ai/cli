@@ -44,8 +44,34 @@ describe("generate --estimate model selection", () => {
 
     expect(mocks.callTool).toHaveBeenCalledOnce();
     expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
-      model_id: "nano-banana-2.1",
+      model_id: "nano-banana-3",
       type: "image",
+    });
+  });
+
+  it("passes Nano Banana 3's 8K, background and thinking level to the estimate", async () => {
+    await runGenerate([
+      "generate",
+      "image",
+      "a product cutout",
+      "--estimate",
+      "--resolution",
+      "8K",
+      "--ar",
+      "8:1",
+      "--background",
+      "transparent",
+      "--thinking-level",
+      "medium",
+    ]);
+
+    expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
+      model_id: "nano-banana-3",
+      type: "image",
+      aspect_ratio: "8:1",
+      resolution: "8K",
+      background: "transparent",
+      thinking_level: "medium",
     });
   });
 
@@ -54,6 +80,8 @@ describe("generate --estimate model selection", () => {
       "generate",
       "image",
       "an infographic",
+      "--model",
+      "nano-banana-2.1",
       "--estimate",
       "--thinking-level",
       "HIGH",
