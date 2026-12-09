@@ -152,6 +152,7 @@ describe("AI Studio option parity", () => {
     "seedance-2.5",
     "seedance-2.5-flash",
     "flux-3",
+    "flux-3.1",
     "gemini-omni-1.2-flash",
   ])("supports explicit automatic duration for %s", async (model) => {
     await run([
@@ -444,6 +445,120 @@ it.each([
     expect(mocks.callTool).not.toHaveBeenCalled();
   },
 );
+
+it("passes FLUX 3.1 references, 4K and the fast speed to generate_video", async () => {
+  await run([
+    "generate",
+    "video",
+    "The woman from image 1 walks through video 1",
+    "--model",
+    "flux-3.1-fast",
+    "--ref",
+    "https://example.com/woman.png",
+    "--ref-video",
+    "https://example.com/market.mp4",
+    "--ref-audio",
+    "https://example.com/line.mp3",
+    "--resolution",
+    "4k",
+    "--duration",
+    "12",
+    "--ar",
+    "9:21",
+    "--no-wait",
+  ]);
+  expect(mocks.callTool).toHaveBeenCalledWith(
+    "generate_video",
+    expect.objectContaining({
+      model: "flux-3.1",
+      quality: "fast",
+      resolution: "2160p",
+      duration_seconds: 12,
+      aspect_ratio: "9:21",
+      reference_images: ["https://example.com/woman.png"],
+      reference_videos: ["https://example.com/market.mp4"],
+      reference_audio: ["https://example.com/line.mp3"],
+    }),
+  );
+});
+it("maps FLUX 3.1 --quality standard to quality", async () => {
+  await run([
+    "generate",
+    "video",
+    "A boat",
+    "--model",
+    "flux31",
+    "--quality",
+    "standard",
+    "--start-image",
+    "https://example.com/start.png",
+    "--no-wait",
+  ]);
+  expect(mocks.callTool).toHaveBeenCalledWith(
+    "generate_video",
+    expect.objectContaining({
+      model: "flux-3.1",
+      quality: "quality",
+      start_image_url: "https://example.com/start.png",
+    }),
+  );
+});
+it.each([
+  [["--end-image", "https://example.com/end.png"]],
+  [["--keyframe", "https://example.com/k.png@2"]],
+  [["--seed", "1"]],
+  [["--no-audio"]],
+  [["--duration", "4"]],
+  [["--duration", "21"]],
+  [["--resolution", "480p"]],
+  [["--quality", "draft"]],
+  [["--ar", "3:2"]],
+  [
+    [
+      "--start-image",
+      "https://example.com/start.png",
+      "--ref",
+      "https://example.com/ref.png",
+    ],
+  ],
+  [
+    Array.from({ length: 9 }, (_, index) => [
+      "--ref",
+      `https://example.com/${index}.png`,
+    ]).flat(),
+  ],
+])(
+  "rejects unsupported FLUX 3.1 input before calling MCP: %s",
+  async (flags) => {
+    await expect(
+      run([
+        "generate",
+        "video",
+        "A boat",
+        "--model",
+        "flux-3.1",
+        ...flags,
+        "--no-wait",
+      ]),
+    ).rejects.toThrow();
+    expect(mocks.callTool).not.toHaveBeenCalled();
+  },
+);
+it("refuses a FLUX 3.1 fast id with a conflicting quality", async () => {
+  await expect(
+    run([
+      "generate",
+      "video",
+      "A boat",
+      "--model",
+      "flux-3.1-fast",
+      "--quality",
+      "quality",
+      "--no-wait",
+    ]),
+  ).rejects.toThrow(/quality fast/);
+  expect(mocks.callTool).not.toHaveBeenCalled();
+});
 
 it("passes Kling 4.0 references, elements and 1080p through to generate_video", async () => {
   await run([

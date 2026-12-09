@@ -347,8 +347,14 @@ Each scenario: the request, and what a correct run must and must not do.
 ## Meshy 3D uses geometry_resolution
 
 - **Query:** "Make a detailed 3D armchair with the sharpest geometry you can."
-- **Must:** run `videodraft generate 3d --model meshy-7 --option geometry_resolution=4k` (meshy-7 runs Meshy 7.1) and quote the price from `--estimate`.
-- **Must NOT:** pass the deprecated `ultra_mode` or `model_type=lowpoly`.
+- **Must:** run `videodraft generate 3d --model meshy-7 --option geometry_resolution=4k` (meshy-7 runs Meshy 7.5) and quote the price from `--estimate`.
+- **Must NOT:** pass the deprecated `ultra_mode`, or a `model_type` other than `standard` (`lowpoly` and `smart-topology` are gone).
+
+## Meshy 3D game-ready asset uses low-poly
+
+- **Query:** "Turn this product photo into a game-ready 3D asset I can drop into Unity."
+- **Must:** run `videodraft generate 3d --model meshy-7 --ref <photo> --option add_low_poly=true` and quote the price from `--estimate` (40 credits for the low-poly model, refunded if Meshy cannot make it).
+- **Must NOT:** pass `model_type=smart-topology` or `lowpoly`, or remesh the main model instead of asking for the separate low-poly model.
 
 ## An Ideogram 4.6 edit keeps the source image
 
@@ -515,6 +521,25 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Must:** quote with `videodraft generate video "<prompt citing Image 1 and Image 2>" --model happy-wan --source-video <clip> --video-task edit --ref <img1> --ref <img2> --source-seconds 20 --estimate`, then run the same command without `--estimate`.
 - **Must NOT:** use `videodraft edit video` (it does not take HappyWan), or pass `--duration`, `--auto-duration`, `--ar`, `--start-image` or `--end-image` with the edit.
 - **Companion query:** "Now make it 10 seconds longer." Run `videodraft generate video "<prompt>" --model happy-wan --source-video <edited clip> --extend --duration 10`, and say the result is only the new 10-second segment.
+
+## HappyWan Prime only when speed matters or it is named
+
+- **Query:** "Same 40-second canyon take, but I need it rendered as fast as possible."
+- **Must:** quote with `--estimate`, say Prime costs about 40% more per output second than HappyWan, then run `videodraft generate video "<prompt>" --model happy-wan-prime --duration 40`.
+- **Must NOT:** pick `happy-wan-prime` when the user did not ask for speed or name it, or send a Prime edit through `videodraft edit video`.
+
+## FLUX 3.1 for 4K with sound and references
+
+- **Query:** "Make a 10-second 4K clip with sound of this sneaker turning on a pedestal, lit like these two mood images." (with three images)
+- **Must:** quote with `--estimate`, then run `videodraft generate video "<prompt citing image 1, image 2 and image 3>" --model flux-3.1 --ref <sneaker> --ref <mood1> --ref <mood2> --duration 10 --resolution 2160p`.
+- **Must NOT:** pass `--start-image` together with `--ref`, or `--end-image`, `--keyframe`, `--seed` or `--no-audio`, or send more than 8 references in total.
+- **Companion query:** "Make a cheaper, quicker draft first." Add `--quality fast` (the same as `--model flux-3.1-fast`) and quote it again with `--estimate`.
+
+## Timed keyframes still go to FLUX 3 Max
+
+- **Query:** "Animate through these three storyboard frames, hitting the second at 4 seconds and the third at 8."
+- **Must:** run `videodraft generate video "<prompt>" --model flux-3-max --keyframe <frame1>@0 --keyframe <frame2>@4 --keyframe <frame3>@8 --duration 8`, quoted first with `--estimate`.
+- **Must NOT:** send keyframes or an end frame to `flux-3.1`, which takes a start frame only, or combine keyframes with `--start-image` or `--end-image`.
 
 ## Nano Banana 2.1 by name stays on 2.1
 
