@@ -5,6 +5,77 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-09
+
+### Added
+
+- `generate video --model happy-wan-prime` (HappyWan Prime; `happywanprime`,
+  `happy_wan_prime` and `happywan-prime` also work). It is HappyWan rendered
+  faster: the same modes, flags and limits, including edit and extend through
+  `--source-video` with `--video-task edit` or `--extend`. Output costs about
+  40% more per second than HappyWan and input video seconds cost a little
+  less. `--estimate`, `--source-seconds` and `costs happy-wan-prime
+  --ref-video-seconds` quote it, and `edit video --model happy-wan-prime`
+  points to the matching `generate video` command.
+- `generate video --model flux-3.1` (FLUX 3.1 by Black Forest Labs; `flux31`
+  also works): text, one `--start-image`, or 1-8 references in total across
+  `--ref`, `--ref-video` and `--ref-audio`, 5-20s or `--auto-duration`,
+  `--resolution 720p|1080p|1440p|2160p` (`4k` works), audio always on.
+  `--quality quality` (default) or `--quality fast`; `--model flux-3.1-fast`
+  is the same as `--quality fast`. The CLI refuses an end frame, keyframes,
+  `--seed`, `--no-audio`, a start image with references, or more than 8
+  references before anything is charged. `--estimate` sends the reference
+  count so references get their own rate.
+
+### Changed
+
+- The skill lists `happy-wan-prime` as Tier 2: agents use it only when the
+  user names it or asks for faster renders, never as a default.
+- The skill lists `flux-3.1` as Tier 1 before `minimax-h3-max`, in the slot
+  `flux-3-max` held. `flux-3-max` is now Tier 2: it still runs by name and is
+  the only model with timed keyframes, now at 17/29 credits per second.
+- The skill says `magi-2` also runs on the user's own Fal key (zero credits),
+  besides Atlas Cloud. Pika and Higgsfield keys are still refused.
+- `generate 3d --model meshy-7` runs Meshy 7.5 instead of 7.1, and
+  `--model meshy-7.5` is accepted (`meshy-7.1` still works and runs 7.5).
+  `geometry_resolution=4k` now costs the same as 2k (20 credits over
+  standard) and works for multi-image too. Text prompts and `texture_prompt`
+  take up to 800 characters. Meshy 7.5 has no Smart Topology or seed:
+  `model_type` accepts only `standard`, and a text-mode `seed` is ignored.
+- Meshy 7.5 options, all through `--option`: `texture_resolution`
+  (`2k`, `4k` at the same price, `8k` for 20 more credits), `add_low_poly`
+  (a separate low-poly model for 40 credits, refunded automatically when
+  Meshy cannot make it) with `low_poly_detail` and
+  `low_poly_target_formats`, `target_formats` (must include `glb`; adds
+  3MF), `auto_size` and `origin_at`, `decimation_mode`, `alpha_thumbnail`,
+  `thumbnail_resolution`, and for image inputs `multi_view_thumbnails`,
+  `image_enhancement` and `save_pre_remeshed_model`. Downloads put the
+  low-poly files in `low_poly/` and the extra renders in `views/` and
+  `alpha/`.
+- Meshy OBJ files are delivered again. Fal never hosts the `model.mtl` the OBJ
+  names, which used to drop the whole OBJ; it is now saved without that line
+  (geometry and UVs intact) and the job lists a warning.
+
+### Compatibility
+
+- HappyWan Prime needs the VideoDraft backend release that adds it, which
+  deploys separately. Until then the server refuses `--model happy-wan-prime`
+  as an unsupported model before anything is charged.
+- FLUX 3.1 needs the same backend release. Until then the server refuses
+  `--model flux-3.1` as an unsupported model before anything is charged.
+- MAGI-2 on the user's own Fal key needs the same backend release. Until then
+  the server refuses MAGI-2 while a Fal key is selected, before anything is
+  charged; VideoDraft credits and Atlas Cloud keys work as before.
+- Meshy 7.5 is chosen by the server, so older CLIs move to it with the same
+  backend release, and `--model meshy-7.5` needs this CLI. Until then
+  `meshy-7` (and `--model meshy-7.5`) still runs Meshy 7.1, and 7.5-only
+  options such as `texture_resolution` or `add_low_poly` are refused before
+  anything is charged. The low-poly refund needs migration
+  `20261210100000_three_d_low_poly_partial_refund` applied before that
+  release.
+- The CLI bundled inside an installed VideoDraft macOS app updates with the
+  desktop app; publishing this npm package does not replace that binary.
+
 ## [0.47.0] - 2026-12-09
 
 ### Added

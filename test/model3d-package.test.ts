@@ -303,6 +303,44 @@ describe("3D artifact packages", () => {
     expect(result.package_warnings).toEqual([]);
   });
 
+  it("keeps Meshy 7.5 low-poly and view files in their own folders", async () => {
+    const payload = {
+      type: "model3d",
+      status: "completed",
+      asset_id: "asset",
+      artifacts: [
+        ["model", "model.glb"],
+        ["low_poly_model", "low_poly/model.glb"],
+        ["low_poly_model", "low_poly/model.fbx"],
+        ["preview", "low_poly/low_poly_preview.png"],
+        ["preview", "views/front.png"],
+        ["preview", "alpha/alpha_preview.png"],
+        ["model", "pre_remesh/pre_remeshed_model.glb"],
+        ["model", "model.3mf"],
+      ].map(([role, filename], index) => ({
+        id: String(index),
+        role,
+        url: `https://cdn.test/${index}`,
+        filename,
+      })),
+    };
+    const fetcher = vi.fn(
+      async (url: unknown) => new Response(`bytes ${String(url)}`),
+    ) as unknown as typeof fetch;
+    const result = await downloadModel3DPackage(payload, root, fetcher);
+    expect(result.package_warnings).toEqual([]);
+    const manifest = JSON.parse(fs.readFileSync(result.manifest_path, "utf8"));
+    expect(
+      manifest.artifacts.map((artifact: any) => artifact.local_path),
+    ).toEqual(payload.artifacts.map((artifact) => artifact.filename));
+    expect(
+      fs.readFileSync(
+        path.join(result.package_directory, "low_poly/model.glb"),
+        "utf8",
+      ),
+    ).toBe("bytes https://cdn.test/1");
+  });
+
   it("preserves a previous download when downloading the same asset again", async () => {
     const payload = {
       asset_id: "again",

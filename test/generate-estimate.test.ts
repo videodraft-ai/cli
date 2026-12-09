@@ -514,6 +514,52 @@ describe("generate --estimate model selection", () => {
     });
   });
 
+  it("estimates FLUX 3.1 fast at 4K with its references selecting the reference rate", async () => {
+    await runGenerate([
+      "generate",
+      "video",
+      "the woman from image 1 sings audio 1",
+      "--estimate",
+      "--model",
+      "flux-3.1-fast",
+      "--ref",
+      "https://example.com/woman.png",
+      "--ref-audio",
+      "https://example.com/line.mp3",
+      "--resolution",
+      "4K",
+      "--duration",
+      "8",
+    ]);
+
+    expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
+      model_id: "flux-3.1",
+      type: "video",
+      duration_seconds: 8,
+      resolution: "2160p",
+      quality: "fast",
+      reference_image_count: 2,
+    });
+  });
+
+  it("estimates FLUX 3.1 auto duration without a reference count", async () => {
+    await runGenerate([
+      "generate",
+      "video",
+      "a lighthouse at dusk",
+      "--estimate",
+      "--model",
+      "flux-3.1",
+      "--auto-duration",
+    ]);
+
+    expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
+      model_id: "flux-3.1",
+      type: "video",
+      auto_duration: true,
+    });
+  });
+
   it("counts a Grok 1.5 first frame without leaking reference fields", async () => {
     await runGenerate([
       "generate",

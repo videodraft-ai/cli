@@ -17,6 +17,7 @@ import { EXIT, UsageError } from "../core/errors.js";
 import {
   KLING_4_CLI_TIERS,
   handleAsyncJob,
+  happyWanCliModelId,
   isHappyWanCliModel,
   kling4EditTier,
   normalizeGeminiOmniResolutionOption,
@@ -103,10 +104,11 @@ function validateEditModel(explicit: string | undefined): string | undefined {
     ].includes(explicit)
   )
     return "gemini-omni-1.2-flash";
-  // HappyWan edits and extends through generate video, like its other modes.
+  // HappyWan and HappyWan Prime edit and extend through generate video, like
+  // their other modes.
   if (isHappyWanCliModel(explicit))
     throw new UsageError(
-      'HappyWan edits through generate video: videodraft generate video "<prompt>" --model happy-wan --source-video <video> --video-task edit (or --extend to continue it).',
+      `HappyWan edits through generate video: videodraft generate video "<prompt>" --model ${happyWanCliModelId(explicit)} --source-video <video> --video-task edit (or --extend to continue it).`,
     );
   if (!VIDEO_EDIT_MODELS.has(explicit)) {
     throw new UsageError(

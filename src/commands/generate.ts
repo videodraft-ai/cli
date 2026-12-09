@@ -610,10 +610,18 @@ export function isMagi2CliModel(model: unknown): boolean {
 /**
  * HappyWan (Alibaba, on Fal): one model with five modes. The inputs pick the
  * mode: text, frames, references, or --source-video with --video-task edit or
- * --extend. Limits mirror the server's.
+ * --extend. Limits mirror the server's. HappyWan Prime (happy-wan-prime) is
+ * the same model on Alibaba's faster tier: same modes, inputs and limits, a
+ * higher output price and a lower input-video price.
  */
 export const HAPPY_WAN_MODEL = "happy-wan";
+export const HAPPY_WAN_PRIME_MODEL = "happy-wan-prime";
 const HAPPY_WAN_ALIASES = ["happywan", "happy_wan"];
+const HAPPY_WAN_PRIME_ALIASES = [
+  "happywanprime",
+  "happy_wan_prime",
+  "happywan-prime",
+];
 export const HAPPY_WAN_ASPECT_RATIOS = [
   "adaptive",
   "21:9",
@@ -636,12 +644,86 @@ export const HAPPY_WAN_LIMITS = {
   maxInputVideoSeconds: 45,
 } as const;
 
-/** True for HappyWan or one of its aliases. */
+/** True for HappyWan Prime or one of its aliases. */
+export function isHappyWanPrimeCliModel(model: unknown): boolean {
+  return (
+    model === HAPPY_WAN_PRIME_MODEL ||
+    (typeof model === "string" && HAPPY_WAN_PRIME_ALIASES.includes(model))
+  );
+}
+
+/** True for HappyWan, HappyWan Prime, or one of their aliases. */
 export function isHappyWanCliModel(model: unknown): boolean {
   return (
     model === HAPPY_WAN_MODEL ||
-    (typeof model === "string" && HAPPY_WAN_ALIASES.includes(model))
+    (typeof model === "string" && HAPPY_WAN_ALIASES.includes(model)) ||
+    isHappyWanPrimeCliModel(model)
   );
+}
+
+/** The canonical id for a HappyWan model or alias. */
+export function happyWanCliModelId(model: unknown): string {
+  return isHappyWanPrimeCliModel(model)
+    ? HAPPY_WAN_PRIME_MODEL
+    : HAPPY_WAN_MODEL;
+}
+
+/**
+ * FLUX 3.1 (Black Forest Labs, on Fal): text, one --start-image, or 1-8
+ * references in total across --ref, --ref-video and --ref-audio. --quality
+ * quality (default) or fast; flux-3.1-fast is the fast speed by name. Audio
+ * is always on. Mirrors app/config/flux-3-1.ts.
+ */
+export const FLUX_3_1_MODEL = "flux-3.1";
+export const FLUX_3_1_FAST_MODEL = "flux-3.1-fast";
+const FLUX_3_1_ALIASES = ["flux31", "flux_3_1", "flux-3-1", "flux3.1"];
+const FLUX_3_1_FAST_ALIASES = [
+  FLUX_3_1_FAST_MODEL,
+  "flux31fast",
+  "flux31-fast",
+  "flux_3_1_fast",
+  "flux-3-1-fast",
+];
+export const FLUX_3_1_RESOLUTIONS = ["720p", "1080p", "1440p", "2160p"];
+export const FLUX_3_1_ASPECT_RATIOS = [
+  "auto",
+  "21:9",
+  "2:1",
+  "16:9",
+  "4:3",
+  "1:1",
+  "3:4",
+  "9:16",
+  "9:21",
+];
+export const FLUX_3_1_LIMITS = {
+  minSeconds: 5,
+  maxSeconds: 20,
+  references: 8,
+} as const;
+
+/** True for flux-3.1-fast or one of its aliases. */
+export function isFlux31FastCliModel(model: unknown): boolean {
+  return typeof model === "string" && FLUX_3_1_FAST_ALIASES.includes(model);
+}
+
+/** True for FLUX 3.1 (either speed) or one of its aliases. */
+export function isFlux31CliModel(model: unknown): boolean {
+  return (
+    model === FLUX_3_1_MODEL ||
+    (typeof model === "string" && FLUX_3_1_ALIASES.includes(model)) ||
+    isFlux31FastCliModel(model)
+  );
+}
+
+/** FLUX 3.1 resolution label, accepting 4k/2k spellings; null if invalid. */
+export function normalizeFlux31CliResolution(value: unknown): string | null {
+  const raw = String(value).trim().toLowerCase();
+  if (raw === "720p" || raw === "hd") return "720p";
+  if (raw === "1080p" || raw === "fhd") return "1080p";
+  if (raw === "1440p" || raw === "2k" || raw === "qhd") return "1440p";
+  if (raw === "2160p" || raw === "4k" || raw === "uhd") return "2160p";
+  return null;
 }
 
 /**
@@ -661,6 +743,7 @@ function refVideoSecondsWindow(model: string | undefined): number | null {
   if (kling4Tier) return kling4Tier.maxCombinedVideoSeconds;
   switch (model) {
     case HAPPY_WAN_MODEL:
+    case HAPPY_WAN_PRIME_MODEL:
       return HAPPY_WAN_LIMITS.maxInputVideoSeconds;
     case "seedance-2.5-flash":
     case "seedance-2.5":
@@ -1366,13 +1449,13 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--model <id>",
-      "video model id (task-aware when omitted; Grok 1.5 supports text, first frame, or 1-7 image refs)",
+      "video model id (task-aware when omitted; Grok 1.5 supports text, first frame, or 1-7 image refs; flux-3.1-fast is FLUX 3.1 at --quality fast)",
     )
     .option("--ar <ratio>", 'aspect ratio, e.g. "16:9", "9:16"')
     .option("--duration <seconds>", "clip duration in seconds")
     .option(
       "--auto-duration",
-      "Wan 3.0, HappyWan, Seedance 2/2.5 or Gemini Omni: automatic duration. Omni bills the task maximum; Wan, HappyWan and Seedance reserve the ceiling (45s on HappyWan) and reconcile unused credits. FLUX 3 Max requires a fixed 5-20s duration.",
+      "Wan 3.0, HappyWan, Seedance 2/2.5, FLUX 3.1 or Gemini Omni: automatic duration. Omni bills the task maximum; Wan, HappyWan, FLUX 3.1 and Seedance reserve the ceiling (45s on HappyWan, 20s on FLUX 3.1) and reconcile unused credits. FLUX 3 Max requires a fixed 5-20s duration.",
     )
     .option(
       "--draft",
@@ -1382,10 +1465,13 @@ export function registerGenerateCommands(program: Command): void {
       "--idempotency-key <key>",
       "reuse a key when retrying the same Seedance draft or MAGI-2 submission (MAGI-2: a UUID)",
     )
-    .option("--resolution <res>", 'e.g. "360p", "720p", "1080p", "2K", "4K"')
+    .option(
+      "--resolution <res>",
+      'e.g. "360p", "720p", "1080p", "2K", "4K" (FLUX 3.1: 720p, 1080p, 1440p or 2160p/4k)',
+    )
     .option(
       "--quality <tier>",
-      'e.g. "mini", "fast", "standard", "quality", "pro"',
+      'e.g. "mini", "fast", "standard", "quality", "pro" (FLUX 3.1: quality or fast)',
     )
     .option("--audio", "generate native model audio")
     .option("--no-audio", "disable native model audio")
@@ -1406,7 +1492,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-video <url|file>",
-      "creative reference video (repeatable; Gemini Omni 1.2 Flash accepts up to 3 of <=15s each; one ref with no --source-video remains a legacy source edit; HappyWan accepts up to 10, or 9 beside --source-video; local files uploaded)",
+      "creative reference video (repeatable; Gemini Omni 1.2 Flash accepts up to 3 of <=15s each; one ref with no --source-video remains a legacy source edit; HappyWan accepts up to 10, or 9 beside --source-video; FLUX 3.1 shares 8 references across --ref, --ref-video and --ref-audio; local files uploaded)",
       collect,
       [],
     )
@@ -1418,7 +1504,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-audio <url|file>",
-      "reference audio (repeatable; Wan 3.0, HappyWan, MiniMax H3, MiniMax H3 Max, Seedance 2, Seedance 2.5, or MAGI-2; local files uploaded)",
+      "reference audio (repeatable; Wan 3.0, HappyWan, MiniMax H3, MiniMax H3 Max, Seedance 2, Seedance 2.5, MAGI-2, or FLUX 3.1; local files uploaded)",
       collect,
       [],
     )
@@ -1691,10 +1777,98 @@ export function registerGenerateCommands(program: Command): void {
         )
       )
         opts.model = "seedance-2.5-flash";
-      if (isHappyWanCliModel(opts.model)) opts.model = HAPPY_WAN_MODEL;
-      if (sourceSeconds !== undefined && opts.model !== HAPPY_WAN_MODEL)
+      if (isHappyWanCliModel(opts.model))
+        opts.model = happyWanCliModelId(opts.model);
+      if (isFlux31CliModel(opts.model)) {
+        // The fast id is FLUX 3.1 at --quality fast.
+        const fastModel = isFlux31FastCliModel(opts.model);
+        const quality =
+          opts.quality === undefined
+            ? undefined
+            : String(opts.quality).trim().toLowerCase();
+        if (
+          quality !== undefined &&
+          !["quality", "standard", "fast"].includes(quality)
+        )
+          throw new CliError(
+            "FLUX 3.1 --quality must be quality (default) or fast.",
+            EXIT.USAGE,
+          );
+        if (fastModel && quality !== undefined && quality !== "fast")
+          throw new CliError(
+            `${opts.model} is FLUX 3.1 at --quality fast; drop --quality, or use --model flux-3.1.`,
+            EXIT.USAGE,
+          );
+        opts.model = FLUX_3_1_MODEL;
+        opts.quality = fastModel
+          ? "fast"
+          : quality === "standard"
+            ? "quality"
+            : quality;
+        const unsupported = [
+          opts.endImage ? "--end-image" : null,
+          (opts.keyframe?.length ?? 0) > 0 ? "--keyframe" : null,
+          opts.seed !== undefined ? "--seed" : null,
+          opts.audio === false ? "--no-audio" : null,
+          opts.negative !== undefined ? "--negative" : null,
+          opts.cameraFixed ? "--camera-fixed" : null,
+          (opts.segment?.length ?? 0) > 0 ? "--segment" : null,
+          (opts.element?.length ?? 0) > 0 ? "--element" : null,
+          (opts.voiceId?.length ?? 0) > 0 ? "--voice-id" : null,
+          opts.sourceVideo ? "--source-video" : null,
+          opts.videoTask || opts.extend ? "--video-task/--extend" : null,
+          opts.previousInteractionId ? "--previous-interaction-id" : null,
+          opts.draft ? "--draft" : null,
+          opts.reasoningLevel !== undefined ? "--reasoning-level" : null,
+          opts.cfgScale !== undefined ? "--cfg-scale" : null,
+        ].filter((flag): flag is string => flag !== null);
+        if (unsupported.length > 0)
+          throw new CliError(
+            `FLUX 3.1 does not support ${unsupported.join(", ")}. Use --model flux-3-max for an end frame, keyframes, a seed or silent output.`,
+            EXIT.USAGE,
+          );
+        if (
+          duration !== undefined &&
+          (!Number.isInteger(duration) ||
+            duration < FLUX_3_1_LIMITS.minSeconds ||
+            duration > FLUX_3_1_LIMITS.maxSeconds)
+        )
+          throw new CliError(
+            "FLUX 3.1 --duration must be a whole second from 5 to 20, or use --auto-duration.",
+            EXIT.USAGE,
+          );
+        if (opts.resolution !== undefined) {
+          const resolution = normalizeFlux31CliResolution(opts.resolution);
+          if (!resolution)
+            throw new CliError(
+              "FLUX 3.1 --resolution must be 720p, 1080p, 1440p or 2160p (4k).",
+              EXIT.USAGE,
+            );
+          opts.resolution = resolution;
+        }
+        if (opts.ar !== undefined && !FLUX_3_1_ASPECT_RATIOS.includes(opts.ar))
+          throw new CliError(
+            `FLUX 3.1 --ar must be one of ${FLUX_3_1_ASPECT_RATIOS.join(", ")}.`,
+            EXIT.USAGE,
+          );
+        const references =
+          (opts.ref?.length ?? 0) +
+          (opts.refVideo?.length ?? 0) +
+          (opts.refAudio?.length ?? 0);
+        if (references > FLUX_3_1_LIMITS.references)
+          throw new CliError(
+            `FLUX 3.1 takes at most ${FLUX_3_1_LIMITS.references} references in total across --ref, --ref-video and --ref-audio.`,
+            EXIT.USAGE,
+          );
+        if (opts.startImage && references > 0)
+          throw new CliError(
+            "FLUX 3.1 cannot combine --start-image with references. Pass the image as the first --ref instead.",
+            EXIT.USAGE,
+          );
+      }
+      if (sourceSeconds !== undefined && !isHappyWanCliModel(opts.model))
         throw new CliError(
-          "--source-seconds prices a HappyWan source; it applies only with --model happy-wan.",
+          "--source-seconds prices a HappyWan source; it applies only with --model happy-wan or happy-wan-prime.",
           EXIT.USAGE,
         );
       if (isMagi2CliModel(opts.model)) {
@@ -1970,6 +2144,8 @@ export function registerGenerateCommands(program: Command): void {
             "flux_3",
             "gemini-omni-1.2-flash",
             HAPPY_WAN_MODEL,
+            HAPPY_WAN_PRIME_MODEL,
+            FLUX_3_1_MODEL,
           ].includes(opts.model)) ||
         promptExpansion !== undefined ||
         opts.thinking === true ||
@@ -2073,14 +2249,14 @@ export function registerGenerateCommands(program: Command): void {
       if (
         hasGeminiOmniOnlyControls &&
         opts.model !== "gemini-omni-1.2-flash" &&
-        (opts.model !== HAPPY_WAN_MODEL ||
+        (!isHappyWanCliModel(opts.model) ||
           Boolean(opts.previousInteractionId) ||
           referenceVideoDurations.length > 0)
       ) {
         throw new CliError(
-          opts.model === HAPPY_WAN_MODEL
-            ? "happy-wan takes no --previous-interaction-id or --ref-video-duration. Pass the earlier clip as --source-video with --video-task edit or --extend."
-            : "--source-video, --previous-interaction-id, --video-task, --extend, and --ref-video-duration are supported only by --model gemini-omni-1.2-flash (happy-wan also takes --source-video, --video-task and --extend).",
+          isHappyWanCliModel(opts.model)
+            ? `${opts.model} takes no --previous-interaction-id or --ref-video-duration. Pass the earlier clip as --source-video with --video-task edit or --extend.`
+            : "--source-video, --previous-interaction-id, --video-task, --extend, and --ref-video-duration are supported only by --model gemini-omni-1.2-flash (happy-wan and happy-wan-prime also take --source-video, --video-task and --extend).",
           EXIT.USAGE,
         );
       }
@@ -2786,7 +2962,8 @@ export function registerGenerateCommands(program: Command): void {
           );
         }
       }
-      if (opts.model === HAPPY_WAN_MODEL) {
+      if (isHappyWanCliModel(opts.model)) {
+        const happyWanId = opts.model;
         // The inputs pick one of five modes: text, frames, references, or a
         // --source-video to edit or extend. Refuse what that mode can't take.
         const imageCount = opts.ref?.length ?? 0;
@@ -2802,17 +2979,17 @@ export function registerGenerateCommands(program: Command): void {
         ].filter((flag): flag is string => flag !== null);
         if (unsupported.length > 0)
           throw new CliError(
-            `happy-wan does not support ${unsupported.join(", ")}.`,
+            `${happyWanId} does not support ${unsupported.join(", ")}.`,
             EXIT.USAGE,
           );
         if (!prompt)
           throw new CliError(
-            "happy-wan needs a prompt in every mode.",
+            `${happyWanId} needs a prompt in every mode.`,
             EXIT.USAGE,
           );
         if (prompt.length > HAPPY_WAN_LIMITS.promptChars)
           throw new CliError(
-            `happy-wan prompts must be ${HAPPY_WAN_LIMITS.promptChars} characters or fewer.`,
+            `${happyWanId} prompts must be ${HAPPY_WAN_LIMITS.promptChars} characters or fewer.`,
             EXIT.USAGE,
           );
         if (
@@ -2822,7 +2999,7 @@ export function registerGenerateCommands(program: Command): void {
             duration > HAPPY_WAN_LIMITS.maxSeconds)
         )
           throw new CliError(
-            `happy-wan --duration must be a whole second from ${HAPPY_WAN_LIMITS.minSeconds} to ${HAPPY_WAN_LIMITS.maxSeconds}.`,
+            `${happyWanId} --duration must be a whole second from ${HAPPY_WAN_LIMITS.minSeconds} to ${HAPPY_WAN_LIMITS.maxSeconds}.`,
             EXIT.USAGE,
           );
         if (
@@ -2831,28 +3008,28 @@ export function registerGenerateCommands(program: Command): void {
           audioCount > HAPPY_WAN_LIMITS.audios
         )
           throw new CliError(
-            `happy-wan accepts up to ${HAPPY_WAN_LIMITS.images} --ref images, ${HAPPY_WAN_LIMITS.videos} --ref-video clips and ${HAPPY_WAN_LIMITS.audios} --ref-audio clips.`,
+            `${happyWanId} accepts up to ${HAPPY_WAN_LIMITS.images} --ref images, ${HAPPY_WAN_LIMITS.videos} --ref-video clips and ${HAPPY_WAN_LIMITS.audios} --ref-audio clips.`,
             EXIT.USAGE,
           );
         if (opts.sourceVideo) {
           if (geminiVideoTask !== "edit" && geminiVideoTask !== "extend")
             throw new CliError(
-              "happy-wan --source-video needs --video-task edit (change it) or --extend (continue it; returns only the new segment).",
+              `${happyWanId} --source-video needs --video-task edit (change it) or --extend (continue it; returns only the new segment).`,
               EXIT.USAGE,
             );
           if (opts.startImage || opts.endImage)
             throw new CliError(
-              `happy-wan ${geminiVideoTask} takes no --start-image or --end-image; pass images with --ref.`,
+              `${happyWanId} ${geminiVideoTask} takes no --start-image or --end-image; pass images with --ref.`,
               EXIT.USAGE,
             );
           if (opts.ar !== undefined)
             throw new CliError(
-              `happy-wan ${geminiVideoTask} keeps the source video's shape; remove --ar.`,
+              `${happyWanId} ${geminiVideoTask} keeps the source video's shape; remove --ar.`,
               EXIT.USAGE,
             );
           if (videoCount > HAPPY_WAN_LIMITS.sourceModeVideos)
             throw new CliError(
-              `happy-wan accepts at most ${HAPPY_WAN_LIMITS.sourceModeVideos} --ref-video clips beside --source-video.`,
+              `${happyWanId} accepts at most ${HAPPY_WAN_LIMITS.sourceModeVideos} --ref-video clips beside --source-video.`,
               EXIT.USAGE,
             );
           if (
@@ -2860,13 +3037,13 @@ export function registerGenerateCommands(program: Command): void {
             (duration !== undefined || opts.autoDuration)
           )
             throw new CliError(
-              "A happy-wan edit follows the source video's length; remove --duration and --auto-duration (to price it, pass --source-seconds with --estimate).",
+              `A ${happyWanId} edit follows the source video's length; remove --duration and --auto-duration (to price it, pass --source-seconds with --estimate).`,
               EXIT.USAGE,
             );
         } else {
           if (geminiVideoTask === "edit" || geminiVideoTask === "extend")
             throw new CliError(
-              `happy-wan --video-task ${geminiVideoTask} needs --source-video.`,
+              `${happyWanId} --video-task ${geminiVideoTask} needs --source-video.`,
               EXIT.USAGE,
             );
           if (sourceSeconds !== undefined)
@@ -2879,7 +3056,7 @@ export function registerGenerateCommands(program: Command): void {
             imageCount + videoCount + audioCount > 0
           )
             throw new CliError(
-              "happy-wan frames and references are separate modes; use --start-image/--end-image or references, not both.",
+              `${happyWanId} frames and references are separate modes; use --start-image/--end-image or references, not both.`,
               EXIT.USAGE,
             );
         }
@@ -2887,7 +3064,7 @@ export function registerGenerateCommands(program: Command): void {
           const resolution = String(opts.resolution).trim().toLowerCase();
           if (!["480p", "720p", "1080p"].includes(resolution))
             throw new CliError(
-              "happy-wan --resolution must be 480p, 720p, or 1080p.",
+              `${happyWanId} --resolution must be 480p, 720p, or 1080p.`,
               EXIT.USAGE,
             );
           opts.resolution = resolution;
@@ -2897,7 +3074,7 @@ export function registerGenerateCommands(program: Command): void {
           const normalizedRatio = ratio === "auto" ? "adaptive" : ratio;
           if (!HAPPY_WAN_ASPECT_RATIOS.includes(normalizedRatio))
             throw new CliError(
-              `happy-wan --ar must be ${HAPPY_WAN_ASPECT_RATIOS.join(", ")}.`,
+              `${happyWanId} --ar must be ${HAPPY_WAN_ASPECT_RATIOS.join(", ")}.`,
               EXIT.USAGE,
             );
           opts.ar = normalizedRatio;
@@ -2934,7 +3111,13 @@ export function registerGenerateCommands(program: Command): void {
                   : opts.startImage
                     ? 1
                     : 0
-                : undefined;
+                : // FLUX 3.1 bills a higher rate whenever any reference is
+                  // attached; the count of every type selects it.
+                  estimateModel === FLUX_3_1_MODEL
+                  ? (opts.ref?.length ?? 0) +
+                      (opts.refVideo?.length ?? 0) +
+                      (opts.refAudio?.length ?? 0) || undefined
+                  : undefined;
         // Seedance 2.x bills (input + output) seconds, so its estimate needs
         // this or every reference-video quote is short. MiniMax H3 no longer
         // bills reference video at all, so it resolves to 0 there.
@@ -2969,8 +3152,9 @@ export function registerGenerateCommands(program: Command): void {
             ? `${estimateModel} bills reference and element videos by their length. This quote assumes 3 s each; pass --ref-video-seconds for an exact quote.`
             : undefined;
         // HappyWan bills every input video second (reference clips plus the
-        // source) at the output rate, and an edit's output follows its source.
-        const happyWanEstimate = estimateModel === HAPPY_WAN_MODEL;
+        // source) at the output rate (Prime at its lower input rate), and an
+        // edit's output follows its source.
+        const happyWanEstimate = isHappyWanCliModel(estimateModel);
         const happyWanEdit =
           happyWanEstimate &&
           Boolean(opts.sourceVideo) &&
@@ -2980,7 +3164,7 @@ export function registerGenerateCommands(program: Command): void {
           : 0;
         if (happyWanInputSeconds > HAPPY_WAN_LIMITS.maxInputVideoSeconds)
           throw new CliError(
-            `happy-wan takes at most ${HAPPY_WAN_LIMITS.maxInputVideoSeconds}s of input video in total (--source-seconds plus --ref-video-seconds).`,
+            `${estimateModel} takes at most ${HAPPY_WAN_LIMITS.maxInputVideoSeconds}s of input video in total (--source-seconds plus --ref-video-seconds).`,
             EXIT.USAGE,
           );
         const happyWanMissingFlags = happyWanEstimate
@@ -2995,7 +3179,7 @@ export function registerGenerateCommands(program: Command): void {
           : [];
         const happyWanLowerBoundReason =
           happyWanMissingFlags.length > 0
-            ? `happy-wan bills every input video second at the output rate${happyWanEdit ? ", and an edit's output follows its source" : ""}. Pass ${happyWanMissingFlags.join(" and ")} for an exact quote.`
+            ? `${estimateModel} bills every input video second${isHappyWanPrimeCliModel(estimateModel) ? "" : " at the output rate"}${happyWanEdit ? ", and an edit's output follows its source" : ""}. Pass ${happyWanMissingFlags.join(" and ")} for an exact quote.`
             : undefined;
         // H3 Max bills reference media as pooled tokens. Missing video/audio
         // durations can be supplied by flag; image dimensions cannot be, since
