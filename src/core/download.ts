@@ -349,6 +349,7 @@ async function downloadTo(
   // The strongest checksum known is checked: SHA-256, else Google's MD5, else its CRC32C.
   const md5 = check && !check.sha256 && check.md5 ? createHash("md5") : null;
   let crc: number | null = check && !check.sha256 && !check.md5 && check.crc32c ? 0 : null;
+  const out = fs.createWriteStream(tmp, { flags: "wx" });
   try {
     await pipeline(
       Readable.fromWeb(res.body as any),
@@ -361,7 +362,7 @@ async function downloadTo(
           done(null, chunk);
         },
       }),
-      fs.createWriteStream(tmp, { flags: "wx" }),
+      out,
     );
     const bytes = fs.statSync(tmp).size;
     const sha256 = hash?.digest("hex");
@@ -382,12 +383,25 @@ async function downloadTo(
     fs.renameSync(tmp, destPath);
     return { url, path: destPath, bytes, ...(sha256 ? { sha256 } : {}) };
   } finally {
+    // Windows can only mark a file that is still open for deletion, and it stays listed until
+    // closed: a failed download closes its temp file before removing it.
+    await closed(out);
     try {
       fs.rmSync(tmp, { force: true });
     } catch {
       // best effort: a leftover is hidden, and pushes skip it
     }
   }
+}
+
+/** Resolves once the stream's file is closed, closing it if it is still open. */
+function closed(stream: fs.WriteStream): Promise<void> {
+  if (stream.closed) return Promise.resolve();
+  return new Promise((resolve) => {
+    stream.once("close", () => resolve());
+    stream.on("error", () => {}); // the download already failed or finished; only the close matters
+    stream.destroy();
+  });
 }
 
 /** Human-mode "saved …" line, pointing agents at the preview when one exists. */
