@@ -94,9 +94,13 @@ async function upload(
 
   const createTool = model3d ? "create_3d_upload" : "create_media_upload";
   const finalizeTool = model3d ? "finalize_3d_upload" : "finalize_media_upload";
+  // Media uploads ask for a write-once URL: storage then refuses an oversized
+  // file or a second write. A server that predates it ignores the request and
+  // returns a plain URL, which keeps working as before.
   const created: any = await client.callTool(createTool, {
     filename,
     content_type: contentType,
+    ...(model3d ? {} : { write_once: true }),
   });
   const uploadUrl: string | undefined = created?.upload_url;
   const filePath: string | undefined = created?.file_path;
@@ -112,16 +116,19 @@ async function upload(
     "content-type": contentType,
     "content-length": String(size),
   };
-  if (model3d) {
+  // Signed headers only count when the server confirms the write-once URL;
+  // anything else keeps the plain PUT contract older servers expect.
+  if (model3d || created?.write_once === true) {
+    const label = model3d ? "3D upload" : "Upload";
     const maxBytes = created?.max_bytes;
     if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
       throw new CliError(
-        "create_3d_upload did not return a valid max_bytes limit.",
+        `${createTool} did not return a valid max_bytes limit.`,
       );
     }
     if (size > maxBytes) {
       throw new CliError(
-        `3D upload is ${size} bytes; the server allows at most ${maxBytes} bytes.`,
+        `${label} is ${size} bytes; the server allows at most ${maxBytes} bytes.`,
       );
     }
     if (
@@ -130,14 +137,12 @@ async function upload(
       Array.isArray(created.headers)
     ) {
       throw new CliError(
-        "create_3d_upload did not return the required signed PUT headers.",
+        `${createTool} did not return the required signed PUT headers.`,
       );
     }
     for (const [name, value] of Object.entries(created.headers)) {
       if (typeof value !== "string")
-        throw new CliError(
-          `create_3d_upload returned an invalid ${name} header.`,
-        );
+        throw new CliError(`${createTool} returned an invalid ${name} header.`);
       headers[name.toLowerCase()] = value;
     }
     // Keep every signed header, including GCS size/write-once constraints.
@@ -148,7 +153,7 @@ async function upload(
     );
     if (range && (size < Number(range[1]) || size > Number(range[2]))) {
       throw new CliError(
-        `3D upload must contain between ${range[1]} and ${range[2]} bytes.`,
+        `${label} must contain between ${range[1]} and ${range[2]} bytes.`,
       );
     }
   }

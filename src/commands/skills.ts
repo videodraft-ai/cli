@@ -167,6 +167,7 @@ const SECTION_ALIASES: Record<string, string> = {
   "cloud-render": "references/cloud-render.md",
   sessions: "references/cloud-sessions.md",
   "cloud-sessions": "references/cloud-sessions.md",
+  drive: "references/drive.md",
 };
 
 export function registerSkillCommands(program: Command): void {
@@ -274,7 +275,7 @@ export function registerSkillCommands(program: Command): void {
   skills
     .command("show [section]")
     .description(
-      "Print the skill, or a section: skill | editor | examples | models | 3d | pipeline | render | sessions",
+      "Print the skill, or a section: skill | editor | examples | models | 3d | pipeline | render | sessions | drive",
     )
     .option("--all", "output every skill file as a JSON map (path → contents)")
     .action(async function (this: Command, section: string | undefined) {
@@ -305,7 +306,7 @@ export function registerSkillCommands(program: Command): void {
       const content = rel === undefined ? undefined : files[rel];
       if (content === undefined) {
         throw new CliError(
-          `Unknown skill section "${section}". Try: skill | editor | examples | models | 3d | pipeline | render | sessions (or --all).`,
+          `Unknown skill section "${section}". Try: skill | editor | examples | models | 3d | pipeline | render | sessions | drive (or --all).`,
           EXIT.USAGE,
         );
       }

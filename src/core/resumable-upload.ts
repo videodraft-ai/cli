@@ -21,6 +21,12 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { CliError } from "./errors.js";
 
+/**
+ * The connection kept failing, so the upload stopped part way. The session still holds what was
+ * stored: running the same command again resumes it.
+ */
+export class UploadInterrupted extends CliError {}
+
 /** GCS requires every chunk but the last to be a multiple of this. */
 export const RESUMABLE_CHUNK_ALIGNMENT = 256 * 1024;
 export const DEFAULT_RESUMABLE_CHUNK_BYTES = 64 * 1024 * 1024;
@@ -208,7 +214,7 @@ export async function uploadResumable(
       offset = outcome.next;
       options.onProgress?.(offset, total);
     }
-    throw new CliError(
+    throw new UploadInterrupted(
       `Upload interrupted after ${failures} failed attempts (${lastError}).`,
       undefined,
       "Check your connection and run the same command again.",
