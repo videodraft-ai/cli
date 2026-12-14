@@ -517,10 +517,14 @@ async function push(
 class ChangedHere extends Error {}
 
 /**
- * The first folder between `outDir` and `dest` that is a symbolic link, if any. Pull never writes
- * through one: the file would land outside --out.
+ * The first folder between `outDir` and `dest` that pull can't write into: a symbolic link (pull
+ * never writes through one: the file would land outside --out) or a local file. Checked step by
+ * step, since below a file some systems report "not a folder" and others "missing".
  */
-function linkedFolder(outDir: string, dest: string): string | null {
+function blockedFolder(
+  outDir: string,
+  dest: string,
+): { at: string; link: boolean } | null {
   const rel = path.relative(outDir, path.dirname(dest));
   if (!rel) return null;
   let at = outDir;
@@ -528,9 +532,16 @@ function linkedFolder(outDir: string, dest: string): string | null {
     at = path.join(at, part);
     const st = fs.lstatSync(at, { throwIfNoEntry: false });
     if (!st) return null; // the pull makes it, as a real folder
-    if (st.isSymbolicLink()) return at;
+    if (st.isSymbolicLink()) return { at, link: true };
+    if (!st.isDirectory()) return { at, link: false };
   }
   return null;
+}
+
+/** The first folder between `outDir` and `dest` that is a symbolic link, if any. */
+function linkedFolder(outDir: string, dest: string): string | null {
+  const blocked = blockedFolder(outDir, dest);
+  return blocked?.link ? blocked.at : null;
 }
 
 const throughLink = (link: string) =>
@@ -700,33 +711,29 @@ async function pull(
   }> = [];
   let skipped = 0;
   for (const f of files) {
-    let link: string | null = null;
+    // A file that can't be checked or written here is reported, and the rest are still pulled.
+    let blocked: { at: string; link: boolean } | null = null;
     let before: fs.Stats | undefined;
     try {
-      link = linkedFolder(outDir, f.dest);
+      blocked = blockedFolder(outDir, f.dest);
       // lstat, not stat: a symbolic link there (even a broken one) is the user's, and is replaced
       // (never written through) only with --overwrite.
-      if (!link) before = fs.lstatSync(f.dest, { throwIfNoEntry: false });
+      if (!blocked) before = fs.lstatSync(f.dest, { throwIfNoEntry: false });
     } catch (error) {
-      // A local file where one of its folders should be (ENOTDIR): that file is reported and the
-      // rest are still pulled.
       problems.push({
         path: f.path,
         status: "failed",
-        error:
-          (error as NodeJS.ErrnoException)?.code === "ENOTDIR"
-            ? `A local file is in the way: ${path.dirname(f.dest)} needs to be a folder.`
-            : error instanceof Error
-              ? error.message
-              : String(error),
+        error: error instanceof Error ? error.message : String(error),
       });
       continue;
     }
-    if (link) {
+    if (blocked) {
       problems.push({
         path: f.path,
         status: "failed",
-        error: throughLink(link),
+        error: blocked.link
+          ? throughLink(blocked.at)
+          : `A local file is in the way: ${blocked.at} needs to be a folder.`,
       });
       continue;
     }

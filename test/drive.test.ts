@@ -624,7 +624,12 @@ describe("drive pull", () => {
         status: "failed",
       }),
     ]);
-    expect(r.problems[0].error).toMatch(/in the way/);
+    expect(r.problems[0].error).toContain(
+      `${path.join(out, "assets")} needs to be a folder`,
+    );
+    expect(r.problems[1].error).toContain(
+      `${path.join(out, "deep")} needs to be a folder`,
+    );
     expect(process.exitCode).toBe(1);
     process.exitCode = prev;
   });
