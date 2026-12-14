@@ -5,6 +5,40 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-14
+
+### Added
+
+- `videodraft drive`: the user's private Drive folders, shared by the web,
+  the Mac app and agents. `drive push` uploads files and folders (unchanged
+  files are skipped, big files resume after a dropped connection), `drive
+  pull` downloads a file or a folder, and `ls`, `find`, `mkdir`, `mv`,
+  `rename`, `rm`, `restore`, `versions`, `url` and `share` manage what is
+  there. `--workspace` picks a team's Drive.
+- `videodraft storage`: storage used and allowed for the user's plan.
+- `videodraft skills show drive` prints the new Drive reference.
+
+### Changed
+
+- `drive push` never silently overwrites a file someone else changed: it is
+  saved as a conflict copy next to it, unless `--force`.
+- `drive pull` keeps local files that differ from Drive and may hold edits,
+  and any symbolic link where a file would land, and lists them.
+  `--overwrite` replaces them. It never writes into a folder that is a
+  symbolic link.
+- `drive push` lists a file whose name starts or ends with a space instead
+  of uploading it under another name.
+- `drive push` and `drive pull` keep a separate record for each local
+  folder, so pulling into one folder never hides changes from another.
+- `drive share` links open the same workspace on the web, whichever one is
+  active there, and a file opens in its folder.
+- Downloads land only once complete and checked, so a dropped connection
+  never leaves a cut-off file or damages the one that was there. Long
+  downloads no longer stop after 10 minutes; only one that stalls for 2
+  minutes does.
+- Media uploads ask for a write-once link, so storage refuses an oversized
+  file or a second write. Older servers keep working as before.
+
 ## [0.48.0] - 2026-12-09
 
 ### Added

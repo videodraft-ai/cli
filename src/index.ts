@@ -36,6 +36,7 @@ import { register3DAssetCommands } from "./commands/model3d.js";
 import { registerBackgroundRemovalCommands } from "./commands/background-removal.js";
 import { registerRenderCommands } from "./commands/render.js";
 import { registerSessionCommands } from "./commands/session.js";
+import { registerDriveCommands } from "./commands/drive.js";
 import { configureProxy } from "./core/proxy.js";
 
 function buildProgram(): Command {
@@ -79,6 +80,7 @@ function buildProgram(): Command {
   register3DAssetCommands(program);
   registerRenderCommands(program);
   registerSessionCommands(program);
+  registerDriveCommands(program);
   registerJobCommands(program);
   registerMediaCommands(program);
   registerStockCommands(program);

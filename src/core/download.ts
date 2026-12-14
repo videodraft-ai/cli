@@ -8,13 +8,15 @@
  */
 
 import { execFile } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import { CliError } from "./errors.js";
 import { DEFAULT_BASE_URL } from "./config.js";
+import { crc32c, crc32cBase64 } from "./crc32c.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -28,6 +30,22 @@ export interface DownloadedFile {
    *  of its chat. Best-effort: absent when preview generation failed or was
    *  skipped. The original at `path` is always the deliverable. */
   preview?: string;
+  /** SHA-256 (hex) of the saved bytes. Only set when the caller passed a check. */
+  sha256?: string;
+}
+
+/** What a download must be before it may land at its destination. */
+export interface DownloadCheck {
+  /** The byte count it must have. */
+  size?: number;
+  /** The SHA-256 (hex) it must have; null or absent when unknown. */
+  sha256?: string | null;
+  /** Google's MD5 (base64), checked when no SHA-256 is known. */
+  md5?: string | null;
+  /** Google's CRC32C (base64), checked when neither a SHA-256 nor an MD5 is known. */
+  crc32c?: string | null;
+  /** Runs right before the file lands. Throw to leave the destination as it is. */
+  beforeReplace?: () => void;
 }
 
 /** Image formats worth a preview. GIFs are excluded (animation would be
@@ -252,19 +270,124 @@ export function renderTemplate(
     .replaceAll("{name}", vars.name ?? "output");
 }
 
+/**
+ * The bytes go to a hidden temp file next to destPath, which is renamed over destPath only once
+ * the download is complete (and passes `check`). A failed or interrupted download never leaves a
+ * truncated file at destPath and never clobbers the file that was there. A replaced file keeps
+ * its permissions, as writing into it did.
+ */
 export async function downloadUrl(
   url: string,
   destPath: string,
   fetchImpl: typeof fetch = fetch,
+  check?: DownloadCheck,
 ): Promise<DownloadedFile> {
-  const res = await fetchImpl(url, { signal: AbortSignal.timeout(600_000) });
+  // Dropped when nothing arrives for a while, not after a fixed total: a 50 GB file on a slow
+  // line takes hours, and that's fine as long as bytes keep coming.
+  const abort = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const quietLimit = (ms: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => abort.abort(new CliError(`Download stalled: ${url}`)), ms);
+    timer.unref?.();
+  };
+  quietLimit(DOWNLOAD_START_MS);
+  try {
+    return await downloadTo(url, destPath, fetchImpl, abort.signal, () => quietLimit(DOWNLOAD_QUIET_MS), check);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isDeviceOrPipe(p: string): boolean {
+  try {
+    const st = fs.statSync(p);
+    return st.isCharacterDevice() || st.isBlockDevice() || st.isFIFO() || st.isSocket();
+  } catch {
+    return false;
+  }
+}
+
+/** How long a download may take to start, and how long it may then go without a byte. */
+const DOWNLOAD_START_MS = 600_000;
+const DOWNLOAD_QUIET_MS = 120_000;
+
+async function downloadTo(
+  url: string,
+  destPath: string,
+  fetchImpl: typeof fetch,
+  signal: AbortSignal,
+  onBytes: () => void,
+  check?: DownloadCheck,
+): Promise<DownloadedFile> {
+  const res = await fetchImpl(url, { signal });
   if (!res.ok || !res.body) {
     throw new CliError(`Download failed (HTTP ${res.status}): ${url}`);
   }
-  fs.mkdirSync(path.dirname(path.resolve(destPath)), { recursive: true });
-  await pipeline(Readable.fromWeb(res.body as any), fs.createWriteStream(destPath));
-  const bytes = fs.statSync(destPath).size;
-  return { url, path: destPath, bytes };
+  const dir = path.dirname(path.resolve(destPath));
+  fs.mkdirSync(dir, { recursive: true });
+  // A device or pipe (`--output /dev/null`, a FIFO) can't be swapped in by a rename: stream
+  // straight into it, as downloads always did. Checked downloads only target regular files.
+  if (!check && isDeviceOrPipe(destPath)) {
+    await pipeline(
+      Readable.fromWeb(res.body as any),
+      new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+          onBytes();
+          done(null, chunk);
+        },
+      }),
+      fs.createWriteStream(destPath),
+    );
+    return { url, path: destPath, bytes: fs.statSync(destPath).size };
+  }
+  // `.part` marks a partial download, which `drive push` skips. The name is cut short so a
+  // 255-character file name still leaves room for the suffix.
+  const name = Array.from(path.basename(destPath)).slice(0, 40).join("");
+  const tmp = path.join(dir, `.${name}.${randomBytes(4).toString("hex")}.part`);
+  const hash = check ? createHash("sha256") : null;
+  // The strongest checksum known is checked: SHA-256, else Google's MD5, else its CRC32C.
+  const md5 = check && !check.sha256 && check.md5 ? createHash("md5") : null;
+  let crc: number | null = check && !check.sha256 && !check.md5 && check.crc32c ? 0 : null;
+  try {
+    await pipeline(
+      Readable.fromWeb(res.body as any),
+      new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+          onBytes();
+          hash?.update(chunk);
+          md5?.update(chunk);
+          if (crc !== null) crc = crc32c(chunk, crc);
+          done(null, chunk);
+        },
+      }),
+      fs.createWriteStream(tmp, { flags: "wx" }),
+    );
+    const bytes = fs.statSync(tmp).size;
+    const sha256 = hash?.digest("hex");
+    if (check?.size !== undefined && bytes !== check.size)
+      throw new CliError(`Downloaded ${bytes} bytes, expected ${check.size}.`);
+    if (check?.sha256 && sha256 !== check.sha256.toLowerCase())
+      throw new CliError("The downloaded bytes don't match the expected SHA-256.");
+    if (md5 && md5.digest("base64") !== check?.md5)
+      throw new CliError("The downloaded bytes don't match the expected MD5.");
+    if (crc !== null && crc32cBase64(crc) !== check?.crc32c)
+      throw new CliError("The downloaded bytes don't match the expected CRC32C.");
+    try {
+      fs.chmodSync(tmp, fs.statSync(destPath).mode & 0o777);
+    } catch {
+      // nothing there yet: a new file gets the default mode
+    }
+    check?.beforeReplace?.();
+    fs.renameSync(tmp, destPath);
+    return { url, path: destPath, bytes, ...(sha256 ? { sha256 } : {}) };
+  } finally {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      // best effort: a leftover is hidden, and pushes skip it
+    }
+  }
 }
 
 /** Human-mode "saved …" line, pointing agents at the preview when one exists. */

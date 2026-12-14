@@ -12,6 +12,7 @@ describe("bundledSkillFiles", () => {
       "references/3d.md",
       "references/cloud-render.md",
       "references/cloud-sessions.md",
+      "references/drive.md",
       "references/editor.md",
       "references/examples.md",
       "references/models.md",

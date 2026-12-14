@@ -36,6 +36,7 @@ import {
   fileSha256,
   nextOffsetFromRange,
   uploadResumable,
+  UploadInterrupted,
 } from "../src/core/resumable-upload.js";
 import { pollRenderJob } from "../src/core/poll.js";
 import { EXIT, RpcError, ToolError } from "../src/core/errors.js";
@@ -295,6 +296,13 @@ describe("uploadResumable (GCS resumable protocol)", () => {
       }),
     ).rejects.toThrow(/upload session has expired/);
     expect(session.requests).toHaveLength(1);
+    // Not "interrupted": running again can't resume a dead session.
+    await expect(
+      uploadResumable(UPLOAD_URL, file, {
+        fetchImpl: gcsSession(100, [{ status: 404 }]).fetchImpl,
+        sleep: noSleep,
+      }),
+    ).rejects.not.toBeInstanceOf(UploadInterrupted);
   });
 
   it("gives up after repeated failures instead of looping", async () => {
@@ -310,6 +318,15 @@ describe("uploadResumable (GCS resumable protocol)", () => {
       /Upload interrupted after 4 failed attempts \(fetch failed\)/,
     );
     expect(session.requests).toHaveLength(4);
+    // The session still holds what was stored, so running again resumes it.
+    await expect(
+      uploadResumable(UPLOAD_URL, file, {
+        fetchImpl: gcsSession(100, Array<Behaviour>(10).fill("network"))
+          .fetchImpl,
+        sleep: noSleep,
+        maxAttempts: 2,
+      }),
+    ).rejects.toBeInstanceOf(UploadInterrupted);
   });
 
   it("refuses a chunk size GCS would reject", async () => {
