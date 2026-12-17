@@ -746,6 +746,23 @@ it("picks Kling 4.0 without --model only when shots run past 15 seconds", async 
   );
 });
 
+it("never picks Kling 4.5 Preview without --model", async () => {
+  await run([
+    "generate",
+    "video",
+    "The boat tips over the curb",
+    "--start-image",
+    "https://example.com/first.png",
+    "--end-image",
+    "https://example.com/last.png",
+    "--duration",
+    "10",
+    "--no-wait",
+  ]);
+  expect(mocks.callTool).toHaveBeenCalledOnce();
+  expect(mocks.callTool.mock.calls[0]?.[1]).not.toHaveProperty("model");
+});
+
 describe("Omni source-image limits", () => {
   it("rejects a source edit with a start image plus two references before calling the server", async () => {
     await expect(

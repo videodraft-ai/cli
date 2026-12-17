@@ -8,10 +8,22 @@
 
 import { AuthError, RpcError, ToolError } from "./errors.js";
 import { DEFAULT_BASE_URL } from "./config.js";
+import { patientFetch } from "./patient-fetch.js";
 import { MCP_SESSION_HEADER, type ConnectionSessionStore } from "./session.js";
 
 /** Protocol revision the CLI negotiates; also sent as MCP-Protocol-Version. */
 export const MCP_PROTOCOL_VERSION = "2025-03-26";
+
+const REQUEST_TIMEOUT_MS = 300_000;
+
+/**
+ * Tools that answer only when their work is done, and how long to wait. The
+ * server may take 800 seconds over a song; a little more lets it have the last
+ * word, such as where to find a song it is still making.
+ */
+const SLOW_TOOL_TIMEOUT_MS: Record<string, number> = {
+  generate_music: 820_000,
+};
 
 export interface TokenProvider {
   /** Return a bearer token (vd_mcp_...). Throw AuthError when none is available. */
@@ -28,7 +40,7 @@ export interface VideoDraftClientOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   userAgent?: string;
-  /** Per-request timeout in ms. Generation submits can be slow; default 300s (server maxDuration). */
+  /** Per-request timeout in ms. Generation submits can be slow; default 300s, longer for generate_music. */
   requestTimeoutMs?: number;
   /**
    * Optional connection-session store. When present the client performs the
@@ -56,8 +68,10 @@ export class VideoDraftClient {
   readonly baseUrl: string;
   private readonly tokenProvider: TokenProvider;
   private readonly fetchImpl: typeof fetch;
+  private readonly slowFetchImpl: typeof fetch;
   private readonly userAgent: string;
   private readonly requestTimeoutMs: number;
+  private readonly slowToolTimeoutMs: Record<string, number>;
   private readonly session?: ConnectionSessionStore;
   private readonly clientName: string;
   /** In-memory copy of the Mcp-Session-Id for this process; null = none. */
@@ -69,8 +83,12 @@ export class VideoDraftClient {
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
     this.tokenProvider = options.tokenProvider;
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.slowFetchImpl = options.fetchImpl ?? patientFetch;
     this.userAgent = options.userAgent ?? "videodraft-cli";
-    this.requestTimeoutMs = options.requestTimeoutMs ?? 300_000;
+    this.requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+    this.slowToolTimeoutMs = options.requestTimeoutMs
+      ? {}
+      : SLOW_TOOL_TIMEOUT_MS;
     this.session = options.session;
     this.clientName =
       options.clientName?.trim() ||
@@ -181,14 +199,20 @@ export class VideoDraftClient {
     return `${this.baseUrl}/api/mcp`;
   }
 
-  async rpc<T = any>(method: string, params?: unknown): Promise<T> {
+  async rpc<T = any>(
+    method: string,
+    params?: unknown,
+    timeoutMs = this.requestTimeoutMs,
+  ): Promise<T> {
     await this.ensureSession();
     const token = await this.tokenProvider.getAccessToken();
-    let response = await this.post(method, params, token);
+    const send = (bearer: string) =>
+      this.post(method, params, bearer, true, false, timeoutMs);
+    let response = await send(token);
 
     if (response.status === 401 && this.tokenProvider.onUnauthorized) {
       const fresh = await this.tokenProvider.onUnauthorized(token);
-      if (fresh) response = await this.post(method, params, fresh);
+      if (fresh) response = await send(fresh);
     }
     if (response.status === 401) {
       throw new AuthError("Token is invalid, expired, or revoked.");
@@ -233,8 +257,11 @@ export class VideoDraftClient {
     token: string,
     withSession = true,
     notification = false,
+    timeoutMs = this.requestTimeoutMs,
   ): Promise<Response> {
-    return this.fetchImpl(this.endpoint, {
+    const slow = timeoutMs > REQUEST_TIMEOUT_MS;
+    const send = slow ? this.slowFetchImpl : this.fetchImpl;
+    return send(this.endpoint, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -249,7 +276,7 @@ export class VideoDraftClient {
         method,
         ...(params === undefined ? {} : { params }),
       }),
-      signal: AbortSignal.timeout(this.requestTimeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   }
 
@@ -374,12 +401,14 @@ export class VideoDraftClient {
 
   /**
    * Call several tools in one batched HTTP request. Per-item failures come
-   * back as { ok:false, error } instead of throwing, so one failed job can't
-   * abort polling of its siblings.
+   * back as { ok:false, error, data } instead of throwing, so one failed job
+   * can't abort polling of its siblings.
    */
   async callToolBatch(
     calls: Array<{ name: string; args?: Record<string, unknown> }>,
-  ): Promise<Array<{ ok: boolean; result?: any; error?: string }>> {
+  ): Promise<
+    Array<{ ok: boolean; result?: any; error?: string; data?: unknown }>
+  > {
     const results = await this.rpcBatch(
       calls.map((c) => ({
         method: "tools/call",
@@ -392,6 +421,9 @@ export class VideoDraftClient {
         return {
           ok: false,
           error: text.replace(/^Error:\s*/, "") || "tool failed",
+          ...(result.structuredContent
+            ? { data: result.structuredContent }
+            : {}),
         };
       }
       try {
@@ -415,7 +447,11 @@ export class VideoDraftClient {
       content?: Array<{ type: string; text?: string }>;
       isError?: boolean;
       structuredContent?: unknown;
-    }>("tools/call", { name, arguments: args });
+    }>(
+      "tools/call",
+      { name, arguments: args },
+      this.slowToolTimeoutMs[name] ?? this.requestTimeoutMs,
+    );
     const text = result?.content?.[0]?.text ?? "";
     if (result?.isError) {
       throw new ToolError(

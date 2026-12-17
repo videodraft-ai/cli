@@ -7,7 +7,7 @@ import type { Command } from "commander";
 import { buildContext, compact, sessionArg } from "../cli/context.js";
 import { emit, fmt, note, spinner, table } from "../cli/output.js";
 import { buildMediaDescriptors } from "../core/media.js";
-import { extractOutputUrls } from "../core/poll.js";
+import { callPaidTool, extractOutputUrls } from "../core/poll.js";
 import { TimeoutError, UsageError } from "../core/errors.js";
 import { capture } from "../cli/telemetry.js";
 import { handleAsyncJob, resolveRefs } from "./generate.js";
@@ -177,7 +177,8 @@ export function registerAvatarCommands(program: Command): void {
         ? (await resolveRefs(ctx, [opts.audio]))[0]
         : undefined;
       capture("cli_avatar", { step: "fabric", mode, speed });
-      const submitted = await ctx.client.callTool(
+      const submitted = await callPaidTool(
+        ctx.client,
         "generate_veed_fabric_video",
         compact({
           image_url: imageUrl,
@@ -273,7 +274,8 @@ export function registerAvatarCommands(program: Command): void {
         resolveRefs(ctx, [opts.audio]),
       ]);
       capture("cli_avatar", { step: "sync_lipsync" });
-      const submitted = await ctx.client.callTool(
+      const submitted = await callPaidTool(
+        ctx.client,
         "generate_sync_lipsync_video",
         compact({
           video_url: videoUrl,
@@ -380,7 +382,8 @@ export function registerAvatarCommands(program: Command): void {
         resolveRefs(ctx, [opts.audio]),
       ]);
       capture("cli_avatar", { step: "h3_lipsync", resolution });
-      const submitted = await ctx.client.callTool(
+      const submitted = await callPaidTool(
+        ctx.client,
         "generate_minimax_h3_lipsync_video",
         compact({
           image_url: imageUrl,
@@ -413,7 +416,8 @@ export function registerAvatarCommands(program: Command): void {
       const ctx = buildContext(this);
       const opts = this.opts<any>();
       capture("cli_avatar", { step: "render" });
-      const started = await ctx.client.callTool(
+      const started = await callPaidTool(
+        ctx.client,
         "render_avatar_video",
         compact({
           avatar_video_id: avatarVideoId,

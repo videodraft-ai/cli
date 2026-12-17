@@ -32,6 +32,19 @@ let statusPolls = 0;
 let batchRequests = 0;
 const batchPolls = {};
 
+// Kling 4.5 Preview and Lyria 4: every call the server saw, and the point at
+// which it hangs up without an answer.
+const HANG_UP = Symbol("hang up");
+const klingPolls = {};
+const videoCalls = [];
+const musicCalls = [];
+const klingDraft = {
+  canFinalize: true,
+  resolutions: ["1080p"],
+  expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  finalizeTool: "finalize_kling_draft",
+};
+
 // A valid 10 ms, mono, 8 kHz PCM WAV file. Keep the fixture tiny so the E2E
 // exercises real audio download/content handling without slowing the suite.
 const wavSamples = 80;
@@ -170,7 +183,48 @@ const server = http.createServer((req, res) => {
             creditCost: 4,
             received: args,
           });
+        case "generate_music":
+          musicCalls.push(args);
+          // The first answer is lost. The song is kept under its key.
+          if (musicCalls.length === 1) return HANG_UP;
+          return toolResult({
+            audioUrl: `${baseUrl}/file.wav`,
+            generationId: args.idempotency_key,
+            model: "lyria-4",
+            durationSeconds: 92,
+            editable: true,
+            received: args,
+          });
+        case "get_generation":
+          return toolResult({
+            generation: {
+              id: args.generation_id,
+              type: "video",
+              model: "kling-4.5-preview",
+              status: "completed",
+              draft: klingDraft,
+            },
+          });
+        case "finalize_kling_draft":
+          return toolResult({
+            job_id: "kling_final",
+            status: "submitted",
+            received: args,
+          });
         case "check_generation_status": {
+          if (String(args.job_id).startsWith("kling_")) {
+            const polls = (klingPolls[args.job_id] ?? 0) + 1;
+            klingPolls[args.job_id] = polls;
+            if (args.job_id === "kling_draft" && polls === 2) return HANG_UP;
+            if (args.job_id === "kling_endless" || polls < 3)
+              return toolResult({ id: args.job_id, status: "processing" });
+            return toolResult({
+              id: args.job_id,
+              status: "completed",
+              outputUrls: [`${baseUrl}/file.png`],
+              ...(args.job_id === "kling_draft" ? { draft: klingDraft } : {}),
+            });
+          }
           if (args.job_id === "job_a" || args.job_id === "job_b") {
             // multi-wait jobs: job_a completes on its 2nd poll, job_b on its 1st
             batchPolls[args.job_id] = (batchPolls[args.job_id] ?? 0) + 1;
@@ -205,6 +259,16 @@ const server = http.createServer((req, res) => {
               "Error: Insufficient credits for this operation",
               true,
             );
+          if (args.model === "kling-4.5-preview") {
+            videoCalls.push(args);
+            if (args.prompt === "lost") return HANG_UP;
+            return toolResult({
+              job_id:
+                args.prompt === "endless" ? "kling_endless" : "kling_draft",
+              status: "submitted",
+              received: args,
+            });
+          }
           return toolResult({
             job_id: "vjob",
             status: "submitted",
@@ -263,6 +327,10 @@ const server = http.createServer((req, res) => {
       id: rpc.id,
       result: handle(rpc),
     }));
+    if (responses.some(({ result }) => result === HANG_UP)) {
+      req.socket.destroy();
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(isBatch ? responses : responses[0]));
   });
@@ -598,6 +666,153 @@ await run(["generate", "video", "--model", "kling-v3-turbo"], {
   expectExit: 2,
 });
 ok("generate video: empty invocation (no prompt/segment/start-image) → exit 2");
+
+// Kling 4.5 Preview: an end frame needs a start frame, and a wait survives
+// one lost check.
+await run(
+  [
+    "generate",
+    "video",
+    "--model",
+    "kling-4.5-preview",
+    "--end-image",
+    `${baseUrl}/file.png`,
+  ],
+  { expectExit: 2 },
+);
+assert.equal(videoCalls.length, 0);
+ok("Kling 4.5: an end frame without a start frame → exit 2, nothing sent");
+
+const kling = JSON.parse(
+  await run([
+    "generate",
+    "video",
+    "--model",
+    "kling-4.5-preview",
+    "--draft",
+    "--start-image",
+    `${baseUrl}/file.png`,
+    "--end-image",
+    `${baseUrl}/file.png`,
+    "--wait-interval",
+    "50ms",
+    "--json",
+  ]),
+);
+assert.deepEqual(videoCalls, [
+  {
+    model: "kling-4.5-preview",
+    resolution: "480p",
+    start_image_url: `${baseUrl}/file.png`,
+    end_image_url: `${baseUrl}/file.png`,
+  },
+]);
+assert.equal(kling.status, "completed");
+assert.equal(kling.draft.expiresAt, klingDraft.expiresAt);
+assert.equal(klingPolls.kling_draft, 3);
+ok("Kling 4.5: both frames, and the wait survives a lost status check");
+
+const final = JSON.parse(
+  await run([
+    "finalize-draft",
+    "kling_draft",
+    "--wait-interval",
+    "50ms",
+    "--json",
+  ]),
+);
+assert.equal(final.job_id, "kling_final");
+assert.equal(final.status, "completed");
+ok("Kling 4.5: finalize-draft waits for the 1080p final");
+
+const unfinished = JSON.parse(
+  await run(
+    [
+      "generate",
+      "video",
+      "endless",
+      "--model",
+      "kling-4.5-preview",
+      "--wait-interval",
+      "50ms",
+      "--wait-timeout",
+      "1s",
+      "--json",
+    ],
+    { expectExit: 1 },
+  ),
+);
+assert.deepEqual(unfinished.details, {
+  job_id: "kling_endless",
+  resume_command: "videodraft wait kling_endless",
+});
+ok("Kling 4.5: a wait that ends names the job and how to pick it up");
+
+videoCalls.length = 0;
+const lost = JSON.parse(
+  await run(
+    ["generate", "video", "lost", "--model", "kling-4.5-preview", "--json"],
+    { expectExit: 1 },
+  ),
+);
+assert.equal(videoCalls.length, 1);
+assert.deepEqual(lost.details, {
+  submission_unresolved: true,
+  check_with: "videodraft generations --type video",
+});
+assert.match(lost.hint, /may have started and may be charged/);
+ok("Kling 4.5: a lost reply to the submit is reported, never sent again");
+
+// Lyria 4: a clip, a length and no vocals. The lost reply is asked for again
+// with the same key, so it can't make a second song.
+const song = JSON.parse(
+  await run([
+    "generate",
+    "music",
+    "calm piano",
+    "--model",
+    "lyria-4",
+    "--length",
+    "90",
+    "--instrumental",
+    "--ref-audio",
+    `${baseUrl}/file.wav`,
+    "--format",
+    "wav",
+    "--download",
+    path.join(tmp, "song", "{index}.{ext}"),
+    "--json",
+  ]),
+);
+const songKey = musicCalls[0].idempotency_key;
+assert.match(songKey, /^[0-9a-f-]{36}$/);
+assert.deepEqual(musicCalls[0], {
+  prompt: "calm piano",
+  model: "lyria-4",
+  reference_audio_url: `${baseUrl}/file.wav`,
+  length_seconds: 90,
+  force_instrumental: true,
+  output_format: "wav",
+  idempotency_key: songKey,
+});
+assert.deepEqual(musicCalls[1], musicCalls[0]);
+assert.deepEqual(fs.readFileSync(song.downloaded_files[0].path), wavFixture);
+ok("Lyria 4: options reach the tool, and a lost reply reuses the same key");
+
+const edited = JSON.parse(
+  await run([
+    "generate",
+    "music",
+    "make the last chorus bigger",
+    "--edit",
+    song.generationId,
+    "--json",
+  ]),
+);
+assert.equal(edited.received.model, "lyria-4");
+assert.equal(edited.received.edit_generation_id, songKey);
+assert.notEqual(edited.received.idempotency_key, songKey);
+ok("Lyria 4: --edit sends the song to change");
 
 const img = JSON.parse(
   await run([

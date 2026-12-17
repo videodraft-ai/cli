@@ -243,6 +243,23 @@ describe("partial-run guidance hints", () => {
     ).toContain("do not resubmit");
   });
 
+  it("never asks to produce again after a first run lost an answer", () => {
+    const hint = seedanceUnresolvedSubmissionHint({
+      status: "partial",
+      project_id: "p1",
+      failed_segments: [
+        {
+          scene_index: 0,
+          error: "Network error calling /api/seedance2-reference-to-video",
+          submission_unresolved: true,
+          check_with: "list_recent_generations",
+        },
+      ],
+    });
+    expect(hint).toContain("videodraft generations --type video --project p1");
+    expect(hint).toContain("Do not produce again");
+  });
+
   it("stays quiet on an ordinary failure", () => {
     const result = {
       status: "partial",

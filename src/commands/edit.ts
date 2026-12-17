@@ -14,11 +14,13 @@ import { prepareBackgroundRemovalSource } from "../core/background-removal-sourc
 import { capture } from "../cli/telemetry.js";
 import { emit, note, table } from "../cli/output.js";
 import { EXIT, UsageError } from "../core/errors.js";
+import { callPaidTool } from "../core/poll.js";
 import {
   KLING_4_CLI_TIERS,
   handleAsyncJob,
   happyWanCliModelId,
   isHappyWanCliModel,
+  isMuseVideo2CliModel,
   kling4EditTier,
   normalizeGeminiOmniResolutionOption,
   parseKlingElements,
@@ -109,6 +111,11 @@ function validateEditModel(explicit: string | undefined): string | undefined {
   if (isHappyWanCliModel(explicit))
     throw new UsageError(
       `HappyWan edits through generate video: videodraft generate video "<prompt>" --model ${happyWanCliModelId(explicit)} --source-video <video> --video-task edit (or --extend to continue it).`,
+    );
+  // So does Muse Video 2.
+  if (isMuseVideo2CliModel(explicit))
+    throw new UsageError(
+      'Muse Video 2 edits through generate video: videodraft generate video "<prompt citing @Video1>" --model muse-video-2 --source-video <video> --video-task edit (or --extend to continue it).',
     );
   if (!VIDEO_EDIT_MODELS.has(explicit)) {
     throw new UsageError(
@@ -375,7 +382,8 @@ export function registerEditCommands(program: Command): void {
         model: model ?? "auto",
         wait: opts.wait !== false,
       });
-      const submitted = await ctx.client.callTool(
+      const submitted = await callPaidTool(
+        ctx.client,
         "edit_video",
         compact({
           ...(elements.length ? { elements } : {}),
@@ -656,7 +664,8 @@ export function registerEditCommands(program: Command): void {
         model,
         wait: opts.wait !== false,
       });
-      const submitted = await ctx.client.callTool(
+      const submitted = await callPaidTool(
+        ctx.client,
         "generate_motion_control_video",
         compact({
           model,
@@ -683,6 +692,7 @@ export function registerEditCommands(program: Command): void {
           scene_index: sceneIndex,
           shot_index: shotIndex,
         }),
+        operationId,
       );
       await handleAsyncJob(ctx, submitted, {
         wait: opts.wait !== false,

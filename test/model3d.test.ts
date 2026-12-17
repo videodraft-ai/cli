@@ -37,6 +37,7 @@ vi.mock("../src/core/model3d-request.js", async () => ({
   prepare3DRequest: mocks.prepare3DRequest,
 }));
 
+import { seed3dWaitContext } from "../src/cli/context.js";
 import {
   register3DGenerationCommand,
   register3DAssetCommands,
@@ -138,6 +139,177 @@ describe("3D CLI", () => {
     },
   );
 
+  it.each(["seed3d-3.0", "seed3d", "seed3d-3"])(
+    "sends %s as Seed3D 3.0",
+    async (name) => {
+      await run([
+        "generate",
+        "3d",
+        "--model",
+        name,
+        "--ref",
+        "https://cdn.test/radio.png",
+        "--option",
+        "geometry_quality=high",
+        "--option",
+        "face_count=300000",
+        "--no-wait",
+      ]);
+      expect(mocks.callTool).toHaveBeenCalledExactlyOnceWith("generate_3d", {
+        model: "seed3d-3.0",
+        input_mode: "image",
+        image_url: "https://cdn.test/radio.png",
+        options: { geometry_quality: "high", face_count: 300000 },
+        request_id: expect.any(String),
+      });
+    },
+  );
+
+  it("lists saved Seed3D assets by the short name too", async () => {
+    mocks.callTool.mockResolvedValue({ assets: [] });
+    await run(["assets", "3d", "list", "--model", "seed3d"]);
+    expect(mocks.callTool).toHaveBeenCalledExactlyOnceWith("list_3d_assets", {
+      model: "seed3d-3.0",
+    });
+  });
+
+  const refs = (count: number) =>
+    Array.from({ length: count }, (_, index) => [
+      "--ref",
+      `https://cdn.test/view-${index}.png`,
+    ]).flat();
+
+  it("takes up to six Seed3D views in order", async () => {
+    await run([
+      "generate",
+      "3d",
+      "--model",
+      "seed3d-3.0",
+      ...refs(6),
+      "--no-wait",
+    ]);
+    expect(mocks.callTool).toHaveBeenCalledExactlyOnceWith(
+      "generate_3d",
+      expect.objectContaining({
+        input_mode: "multi_image",
+        image_urls: [0, 1, 2, 3, 4, 5].map(
+          (index) => `https://cdn.test/view-${index}.png`,
+        ),
+      }),
+    );
+  });
+
+  it.each([
+    ["seed3d-3.0", 7, "requires 1-6 --ref images"],
+    ["meshy-7", 5, "requires 1-4 --ref images"],
+    ["tripo-h3.1", 5, "requires 2-4 --ref images"],
+  ])("refuses %s with %i views", async (model, count, message) => {
+    await expect(
+      run(["generate", "3d", "--model", model, ...refs(count)]),
+    ).rejects.toThrow(message);
+    expect(mocks.callTool).not.toHaveBeenCalled();
+  });
+
+  it("refuses text for Seed3D and unknown models before calling MCP", async () => {
+    await expect(
+      run(["generate", "3d", "a brass radio", "--model", "seed3d-3.0"]),
+    ).rejects.toThrow("starts from images only");
+    await expect(
+      run(["generate", "3d", "a brass radio", "--model", "seed3d-2.0"]),
+    ).rejects.toThrow("--model must be one of meshy-7, tripo-h3.1, seed3d-3.0");
+    expect(mocks.callTool).not.toHaveBeenCalled();
+  });
+
+  it("uploads local files given as image options and journals the file itself", async () => {
+    const front = path.join(temporary, "front.png");
+    const back = path.join(temporary, "back.png");
+    fs.writeFileSync(front, "front image");
+    fs.writeFileSync(back, "back image");
+    mocks.uploadFile.mockImplementation(async (_client, file: string) => ({
+      url: `https://cdn.test/uploaded/${path.basename(file)}`,
+    }));
+    await run([
+      "generate",
+      "3d",
+      "--model",
+      "seed3d-3.0",
+      "--ref",
+      front,
+      "--option",
+      `back_image_url=${back}`,
+      "--option",
+      "top_image_url=https://cdn.test/top.png",
+      "--no-wait",
+    ]);
+    expect(mocks.uploadFile).toHaveBeenCalledTimes(2);
+    expect(mocks.prepare3DRequest.mock.calls[0]?.[2]).toMatchObject({
+      options: {
+        back_image_url: { path: back, bytes: 10 },
+        top_image_url: "https://cdn.test/top.png",
+      },
+    });
+    expect(mocks.callTool).toHaveBeenCalledExactlyOnceWith(
+      "generate_3d",
+      expect.objectContaining({
+        input_mode: "image",
+        image_url: "https://cdn.test/uploaded/front.png",
+        options: {
+          back_image_url: "https://cdn.test/uploaded/back.png",
+          top_image_url: "https://cdn.test/top.png",
+        },
+      }),
+    );
+  });
+
+  it("leaves local image options out of a quote without uploading them", async () => {
+    const guide = path.join(temporary, "guide.png");
+    fs.writeFileSync(guide, "image");
+    await run([
+      "generate",
+      "3d",
+      "--ref",
+      "https://cdn.test/chair.png",
+      "--option",
+      `texture_image_url=${guide}`,
+      "--option",
+      "texture_resolution=8k",
+      "--estimate",
+    ]);
+    expect(mocks.callTool).toHaveBeenCalledExactlyOnceWith("estimate_3d", {
+      operation: "generate",
+      model: "meshy-7",
+      input_mode: "image",
+      image_count: 1,
+      options: { texture_resolution: "8k" },
+    });
+    expect(mocks.uploadFile).not.toHaveBeenCalled();
+    await expect(
+      run([
+        "generate",
+        "3d",
+        "--ref",
+        "https://cdn.test/chair.png",
+        "--option",
+        "texture_image_url=./missing.png",
+        "--estimate",
+      ]),
+    ).rejects.toThrow("nor a local image file: ./missing.png");
+  });
+
+  it("waits longer for Seed3D unless the caller set a limit", () => {
+    const ctx = { timeoutMs: 600_000, flags: {} } as any;
+    expect(seed3dWaitContext(ctx).timeoutMs).toBe(1_500_000);
+    expect(seed3dWaitContext({ ...ctx, timeoutMs: 3_000_000 }).timeoutMs).toBe(
+      3_000_000,
+    );
+    expect(
+      seed3dWaitContext({
+        timeoutMs: 60_000,
+        flags: { waitTimeout: "60" },
+      } as any).timeoutMs,
+    ).toBe(60_000);
+  });
+
   it("preserves ordered references and every provider-native control on submit", async () => {
     const id = "046a4b3d-c2da-407a-bd85-3141256e6a9c";
     await run([
@@ -205,6 +377,7 @@ describe("3D CLI", () => {
         {
           id: "meshy-7",
           name: "Meshy 7.5",
+          best_for: "The default.",
           inputs: [
             {
               input_mode: "image",
@@ -214,15 +387,21 @@ describe("3D CLI", () => {
           ],
         },
       ],
-      rigging: { credits: 20, animation_addon_credits: 12 },
+      rigging: {
+        credits: 20,
+        animation_addon_credits: 12,
+        max_triangles: 380000,
+      },
     });
     const stderr = vi
       .spyOn(process.stderr, "write")
       .mockImplementation(() => true);
     await run(["models", "3d"]);
-    expect(stderr.mock.calls.map(([line]) => String(line)).join("")).toContain(
-      "Humanoid rigging: 20 credits; preset animation adds 12 credits.",
+    const notes = stderr.mock.calls.map(([line]) => String(line)).join("");
+    expect(notes).toContain(
+      "Humanoid rigging: 20 credits; preset animation adds 12 credits. Takes GLBs of up to 380000 triangles.",
     );
+    expect(notes).toContain("Meshy 7.5: The default.");
     const rows = vi
       .mocked(process.stdout.write)
       .mock.calls.map(([line]) => String(line))

@@ -15,6 +15,7 @@ import type { Command } from "commander";
 import { buildContext, collect, compact } from "../cli/context.js";
 import { emit, fmt, note, table } from "../cli/output.js";
 import { CliError, EXIT } from "../core/errors.js";
+import { callPaidTool } from "../core/poll.js";
 import { capture } from "../cli/telemetry.js";
 
 export function coerceArgValue(raw: string): unknown {
@@ -226,7 +227,7 @@ export function registerToolCommands(program: Command): void {
       }
 
       capture("cli_call", { tool: toolName });
-      const result = await ctx.client.callTool(toolName, args);
+      const result = await callPaidTool(ctx.client, toolName, args);
       emit(ctx.out, result);
     });
 }
