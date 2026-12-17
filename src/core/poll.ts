@@ -3,8 +3,24 @@
  * video exports (check_export_status).
  */
 
-import { AuthError, RpcError, TimeoutError, ToolError } from "./errors.js";
+import {
+  AuthError,
+  CliError,
+  RpcError,
+  TimeoutError,
+  ToolError,
+  withJobRecovery,
+} from "./errors.js";
 import type { VideoDraftClient } from "./rpc.js";
+
+/** How long a generation wait lasts unless told otherwise. */
+const DEFAULT_WAIT_MS = 600_000;
+
+/**
+ * A wait rides out this long without a single answer about its jobs. They
+ * keep running, and stay charged, while the network or the server is away.
+ */
+export const STATUS_OUTAGE_MS = 5 * 60_000;
 
 export interface PollOptions {
   intervalMs?: number;
@@ -27,6 +43,57 @@ export function nextPollDelay(baseMs: number, elapsedMs: number, adaptive = true
   const scaled = Math.min(baseMs * factor, 15_000);
   const jitter = scaled * 0.1 * (Math.random() * 2 - 1);
   return Math.max(250, Math.round(scaled + jitter));
+}
+
+/**
+ * Rides out failed status checks for a wait, checking less and less often. The
+ * wait ends, with an error that names its jobs, when a failure will not pass
+ * or no check was answered for STATUS_OUTAGE_MS.
+ */
+function statusOutage(
+  jobIds: string[],
+  resume: string,
+  intervalMs: number,
+  adaptive?: boolean,
+) {
+  let failures = 0;
+  let since = 0;
+  return {
+    answered() {
+      failures = 0;
+    },
+    /** How long to wait before the next check. */
+    failed(error: unknown): number {
+      if (!isTransientStatusError(error))
+        throw withJobRecovery(error, jobIds, resume);
+      if (failures === 0) since = Date.now();
+      if (Date.now() - since >= STATUS_OUTAGE_MS) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw withJobRecovery(
+          new CliError(
+            `No answer from VideoDraft for ${STATUS_OUTAGE_MS / 60_000} minutes: ${reason}`,
+          ),
+          jobIds,
+          resume,
+        );
+      }
+      failures += 1;
+      const backoff = Math.min(intervalMs * 2 ** (failures - 1), 15_000);
+      return nextPollDelay(backoff, 0, adaptive);
+    },
+  };
+}
+
+/** The command that waits for these jobs again, at least as long as this wait. */
+export function resumeWaitCommand(
+  jobIds: string[],
+  timeoutMs = DEFAULT_WAIT_MS,
+): string {
+  return `videodraft wait ${jobIds.join(" ")}${
+    timeoutMs > DEFAULT_WAIT_MS
+      ? ` --wait-timeout ${Math.ceil(timeoutMs / 60_000)}m`
+      : ""
+  }`;
 }
 
 const GENERATION_TERMINAL = new Set(["completed", "failed"]);
@@ -72,24 +139,44 @@ export async function pollGeneration(
   options: PollOptions = {},
 ): Promise<GenerationResult> {
   const intervalMs = options.intervalMs ?? 3_000;
-  const timeoutMs = options.timeoutMs ?? 600_000;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_WAIT_MS;
   const startedAt = Date.now();
   const deadline = startedAt + timeoutMs;
+  const resume = resumeWaitCommand([jobId], timeoutMs);
+  const outage = statusOutage([jobId], resume, intervalMs, options.adaptive);
+  let status = "unknown";
 
   for (;;) {
-    const payload: any = await client.callTool("check_generation_status", { job_id: jobId });
-    const status = String(payload?.status ?? "unknown");
-    options.onTick?.(status, payload);
-    if (GENERATION_TERMINAL.has(status)) {
-      return { status, outputUrls: extractOutputUrls(payload), payload };
+    let payload: any;
+    let retryMs: number | undefined;
+    try {
+      payload = await client.callTool("check_generation_status", {
+        job_id: jobId,
+      });
+    } catch (error) {
+      retryMs = outage.failed(error);
+    }
+    if (retryMs === undefined) {
+      outage.answered();
+      status = String(payload?.status ?? "unknown");
+      options.onTick?.(status, payload);
+      if (GENERATION_TERMINAL.has(status)) {
+        return { status, outputUrls: extractOutputUrls(payload), payload };
+      }
     }
     if (Date.now() > deadline) {
-      throw new TimeoutError(
-        `Timed out after ${Math.round(timeoutMs / 1000)}s waiting for job ${jobId} (last status: ${status}). ` +
-          `It is still running server-side — check later with: videodraft status ${jobId}`,
+      throw withJobRecovery(
+        new TimeoutError(
+          `Timed out after ${Math.round(timeoutMs / 1000)}s waiting for job ${jobId} (last status: ${status}).`,
+        ),
+        [jobId],
+        resume,
       );
     }
-    await sleep(nextPollDelay(intervalMs, Date.now() - startedAt, options.adaptive));
+    await sleep(
+      retryMs ??
+        nextPollDelay(intervalMs, Date.now() - startedAt, options.adaptive),
+    );
   }
 }
 
@@ -99,7 +186,7 @@ export async function pollGeneration(
  * Node processes and N req/tick — submit with --no-wait, then
  * `videodraft wait <id1> <id2> ...` (or the macOS app's sidecar calling this).
  * Per-job tool failures resolve that job as status "failed" without aborting
- * the rest.
+ * the rest, except a failure that can pass: that job is asked about again.
  */
 export async function pollGenerationsBatch(
   client: VideoDraftClient,
@@ -107,32 +194,60 @@ export async function pollGenerationsBatch(
   options: PollOptions & { onJobDone?: (jobId: string, result: GenerationResult) => void } = {},
 ): Promise<Map<string, GenerationResult>> {
   const intervalMs = options.intervalMs ?? 3_000;
-  const timeoutMs = options.timeoutMs ?? 600_000;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_WAIT_MS;
   const startedAt = Date.now();
   const deadline = startedAt + timeoutMs;
 
   const done = new Map<string, GenerationResult>();
   let pending = [...new Set(jobIds)];
+  // Every job, not only the pending ones: finished jobs answer at once, and
+  // their results are lost with this wait.
+  const allJobs = pending;
+  const resume = resumeWaitCommand(allJobs, timeoutMs);
+  const outage = statusOutage(allJobs, resume, intervalMs, options.adaptive);
 
   // Each batch item executes concurrently inside ONE server invocation —
   // chunk so a huge job list doesn't fan out unbounded parallel DB reads.
   const MAX_BATCH = 25;
 
   while (pending.length > 0) {
-    const replies: Array<{ ok: boolean; result?: any; error?: string }> = [];
-    for (let at = 0; at < pending.length; at += MAX_BATCH) {
-      const chunk = pending.slice(at, at + MAX_BATCH);
-      replies.push(
-        ...(await client.callToolBatch(
-          chunk.map((id) => ({ name: "check_generation_status", args: { job_id: id } })),
-        )),
-      );
+    const replies: Awaited<ReturnType<typeof client.callToolBatch>> = [];
+    let failure: unknown;
+    try {
+      for (let at = 0; at < pending.length; at += MAX_BATCH) {
+        const chunk = pending.slice(at, at + MAX_BATCH);
+        replies.push(
+          ...(await client.callToolBatch(
+            chunk.map((id) => ({ name: "check_generation_status", args: { job_id: id } })),
+          )),
+        );
+      }
+    } catch (error) {
+      failure = error; // the answers that did arrive still count
     }
     const still: string[] = [];
+    let answers = 0;
     for (let i = 0; i < pending.length; i++) {
       const jobId = pending[i]!;
-      const reply = replies[i]!;
-      if (!reply.ok) {
+      const reply = replies[i];
+      if (!reply) {
+        still.push(jobId);
+        continue;
+      }
+      const error = reply.ok
+        ? undefined
+        : new ToolError(
+            "check_generation_status",
+            reply.error ?? "tool failed",
+            reply.data,
+          );
+      if (error && isTransientStatusError(error)) {
+        failure ??= error;
+        still.push(jobId);
+        continue;
+      }
+      answers += 1;
+      if (error) {
         const result: GenerationResult = {
           status: "failed",
           outputUrls: [],
@@ -155,13 +270,23 @@ export async function pollGenerationsBatch(
     pending = still;
     options.onTick?.(`${done.size}/${jobIds.length} done`, { pending: pending.length });
     if (pending.length === 0) break;
+    // One answer is enough to know that the server is there.
+    let retryMs: number | undefined;
+    if (failure !== undefined && answers === 0) retryMs = outage.failed(failure);
+    else outage.answered();
     if (Date.now() > deadline) {
-      throw new TimeoutError(
-        `Timed out after ${Math.round(timeoutMs / 1000)}s with ${pending.length} job(s) still running: ` +
-          `${pending.join(", ")}. They continue server-side — resume with: videodraft wait ${pending.join(" ")}`,
+      throw withJobRecovery(
+        new TimeoutError(
+          `Timed out after ${Math.round(timeoutMs / 1000)}s with ${pending.length} job(s) still running: ${pending.join(", ")}.`,
+        ),
+        allJobs,
+        resume,
       );
     }
-    await sleep(nextPollDelay(intervalMs, Date.now() - startedAt, options.adaptive));
+    await sleep(
+      retryMs ??
+        nextPollDelay(intervalMs, Date.now() - startedAt, options.adaptive),
+    );
   }
   return done;
 }
@@ -231,6 +356,133 @@ export function isTransientStatusError(error: unknown): boolean {
   // fetch() itself failed: offline, DNS, or our own request timeout.
   const name = (error as { name?: unknown } | null)?.name;
   return error instanceof TypeError || name === "TimeoutError" || name === "AbortError";
+}
+
+/** The connection was never made, so the server cannot have seen the request. */
+function neverReachedServer(error: unknown): boolean {
+  const failure = error as { code?: unknown; cause?: any } | null;
+  const cause = failure?.cause?.errors?.[0] ?? failure?.cause;
+  return (
+    cause?.syscall === "connect" ||
+    cause?.syscall === "getaddrinfo" ||
+    [failure?.code, failure?.cause?.code].some((code) =>
+      [
+        "ENOTFOUND",
+        "EAI_AGAIN",
+        "ECONNREFUSED",
+        "ConnectionRefused", // Bun
+        "UND_ERR_CONNECT_TIMEOUT",
+      ].includes(String(code)),
+    )
+  );
+}
+
+/** The call ended without an answer, so what came of it is unknown. */
+export function isLostAnswer(error: unknown): boolean {
+  const data = error instanceof CliError ? error.data : undefined;
+  const toldByServer =
+    (data as { submission_unresolved?: unknown } | undefined)
+      ?.submission_unresolved === true;
+  const lostHere =
+    isTransientStatusError(error) &&
+    !(error instanceof RpcError && error.code === 429) &&
+    !neverReachedServer(error);
+  return toldByServer || lostHere;
+}
+
+/**
+ * A submit that ended without an answer. The job may be running and charged,
+ * so the error says where to look before anyone sends it again. Nothing here
+ * sends it again. Any other error comes back as it is.
+ */
+export function withLostSubmit(
+  error: unknown,
+  findCommand: string,
+  idempotencyKey?: string,
+): unknown {
+  if (!isLostAnswer(error)) return error;
+  const known = error instanceof CliError ? error : undefined;
+  const lost =
+    known ??
+    new CliError(
+      (error as { name?: unknown } | null)?.name === "TimeoutError"
+        ? "VideoDraft did not answer in time."
+        : `The connection to VideoDraft was lost: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  lost.hint = `The job may have started and may be charged. Before you run this again, look for it with: ${findCommand}${
+    idempotencyKey
+      ? `. Or run this again with the same inputs and --idempotency-key ${idempotencyKey}, which never starts it twice.`
+      : ""
+  }`;
+  lost.data = {
+    ...(known?.data && typeof known.data === "object" ? known.data : {}),
+    submission_unresolved: true,
+    check_with: findCommand,
+    ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+  };
+  return lost;
+}
+
+/** How `videodraft generations --type` lists the job of each paid tool. */
+const PAID_TOOL_TYPES: Record<string, "image" | "video" | "sounds"> = {
+  generate_image: "image",
+  generate_shot_images: "image",
+  generate_visual_asset_images: "image",
+  regenerate_visual_asset: "image",
+  upscale_image: "image",
+  generate_video: "video",
+  finalize_seedance_draft: "video",
+  finalize_kling_draft: "video",
+  edit_video: "video",
+  generate_motion_control_video: "video",
+  upscale_video: "video",
+  interpolate_video: "video",
+  generate_veed_fabric_video: "video",
+  generate_sync_lipsync_video: "video",
+  generate_minimax_h3_lipsync_video: "video",
+  generate_audio: "sounds",
+  generate_voiceover: "sounds",
+  generate_music: "sounds",
+  generate_sound_effect: "sounds",
+  generate_dialogue: "sounds",
+  change_voice: "sounds",
+  dub_media: "sounds",
+};
+
+/** The command that shows what a paid call started, if it starts anything. */
+function findPaidJob(
+  tool: string,
+  args: Record<string, unknown>,
+): string | undefined {
+  if (args.estimate_only === true) return undefined;
+  if (tool === "render_avatar_video")
+    return `videodraft avatar get ${args.avatar_video_id}`;
+  if (tool === "create_kling_voice") return "videodraft kling-voices list";
+  if (tool === "produce_project")
+    return `videodraft generations --project ${args.project_id}`;
+  const type = PAID_TOOL_TYPES[tool];
+  return type && `videodraft generations --type ${type}`;
+}
+
+/**
+ * Calls a tool once. When it costs money and its answer is lost, the error
+ * says where to look before anyone pays for the same thing again. Pass the key
+ * only when the command takes it back through --idempotency-key.
+ */
+export async function callPaidTool(
+  client: Pick<VideoDraftClient, "callTool">,
+  tool: string,
+  args: Record<string, unknown>,
+  idempotencyKey?: string,
+): Promise<any> {
+  try {
+    return await client.callTool(tool, args);
+  } catch (error) {
+    const findCommand = findPaidJob(tool, args);
+    throw findCommand
+      ? withLostSubmit(error, findCommand, idempotencyKey)
+      : error;
+  }
 }
 
 /** Poll a Cloud render job (cloud_render_status) until it stops moving. */

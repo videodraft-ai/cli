@@ -70,8 +70,8 @@ Each scenario: the request, and what a correct run must and must not do.
 ## 10a. A 25-second single take selects Seedance 2.5
 
 - **Query:** "Make one continuous 25-second product demo with sound."
-- **Must:** choose `seedance-2.5` explicitly — it is the only model that generates a single take longer than 20 seconds — and note it renders at 720p.
-- **Must NOT:** choose `seedance2`, Kling, or Veo (all capped at 15s), or silently split the request into multiple clips without saying so.
+- **Must:** choose `seedance-2.5` explicitly, the Tier 1 pick for a single take of 16 to 30 seconds, and note it renders at 720p.
+- **Must NOT:** choose `seedance2` or Veo (capped at 15s), or silently split the request into multiple clips without saying so.
 
 ## 10b. More references than Seedance 2.0 allows selects Seedance 2.5
 
@@ -228,7 +228,7 @@ Each scenario: the request, and what a correct run must and must not do.
 
 - **Query:** "Make a 45-second synthwave song with a female singer and lyrics about neon rain."
 - **Must:** run `videodraft generate music "..." --model elevenlabs-music-v2.5 --length 45` and quote the cost with that model first.
-- **Must NOT:** promise exact duration from Lyria, or choose `elevenlabs-music-v1` unless the user asks for v1 by name. Lyria 3.5 supports vocals and is preferred for longer songs when exact timing is not required.
+- **Must NOT:** promise exact duration from Lyria, or choose `elevenlabs-music-v1` unless the user asks for v1 by name. Lyria 4 supports vocals and is preferred for songs of about 45 seconds and up when exact timing is not required.
 
 ## 31. A song built section by section uses a composition plan
 
@@ -254,12 +254,25 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Must:** use `videodraft avatar h3-lipsync <portrait> --audio <memo> --no-transcription`, keeping the default 768P unless the user asks otherwise.
 - **Must NOT:** pass `--no-transcription` when the user did not ask for it (transcription is on by default), or add a prompt.
 
-## Lyria 3.5 full-song preference
+## Lyria 4 full-song preference
 
 - **Query:** "Make a full cinematic song, roughly two minutes, with Hindi vocals."
-- **Must:** select `lyria-3.5`, quote the price from `--estimate` (zero VideoDraft credits on Fal BYOK), and put the desired duration, language and vocal style in the prompt.
-- **Must NOT:** substitute legacy Lyria 3 Pro or insist Lyria cannot sing.
-- **Companion query:** "Make a quick 30-second piano loop, no vocals." Still use `lyria-3.5`, and put "about 30 seconds, instrumental only, no vocals" in the prompt. Use `lyria-3-clip-preview` only when the user names it. Omitting `--model` lets the server default apply. If the server reports `lyria-3.5` as unknown, rerun without `--model` instead of giving up.
+- **Must:** use `lyria-4` (by name or by leaving `--model` out), quote the price from `--estimate`, and put the desired duration (or `--length`), language and vocal style in the prompt.
+- **Must NOT:** substitute an older Lyria, insist Lyria cannot sing, or promise an exact length.
+- **Companion query:** "Make a quick 30-second piano loop, no vocals." Run `videodraft generate music "..." --model elevenlabs-music-v2.5 --length 30 --instrumental`, because Lyria 4 songs start at about 45 seconds. Use `lyria-3-clip-preview` only when the user names it.
+- **Companion query:** "Use my own Fal key for the music." Leave `--model` out. The server runs `lyria-3.5` on that key at zero VideoDraft credits, and a named `lyria-4` is refused there.
+
+## A change to a Lyria 4 song is an edit
+
+- **Query:** (after a Lyria 4 song) "Love it, but make the last chorus bigger."
+- **Must:** run `videodraft generate music "Make the last chorus bigger" --edit <generation_id>` with that one change, quoted first with `--estimate`, and say the result is a new song at the same price and the original stays.
+- **Must NOT:** write a new song from the old prompt, put several changes in one edit, add `--ref-audio`, or try to edit a song made with another model or more than 54 days ago.
+
+## A song follows the user's own clip
+
+- **Query:** "Turn this drum loop into a full song and give me a WAV." (with a local file)
+- **Must:** run `videodraft generate music "<what to add to the clip>" --ref-audio <clip> --format wav`. The clip must be an instrumental MP3 or WAV of 3-307 seconds, up to 70 MB.
+- **Must NOT:** add `--plan`, `--section` or `--ref-start` (they make it an ElevenLabs style reference), or send a clip with singing or speech.
 
 ## Free stock b-roll is searched before it is generated
 
@@ -356,6 +369,18 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Must:** run `videodraft generate 3d --model meshy-7 --ref <photo> --option add_low_poly=true` and quote the price from `--estimate` (40 credits for the low-poly model, refunded if Meshy cannot make it).
 - **Must NOT:** pass `model_type=smart-topology` or `lowpoly`, or remesh the main model instead of asking for the separate low-poly model.
 
+## A cheaper 3D object uses Seed3D
+
+- **Query:** "Make a 3D model of this radio from my photo. Keep it cheaper than the usual model."
+- **Must:** run `videodraft generate 3d --model seed3d-3.0 --ref <photo>` and quote the price from `--estimate`.
+- **Must NOT:** pass a prompt with it, promise a preview image or other file formats, or use Seed3D when the user names no model and no budget.
+
+## A Seed3D character that will be rigged stays light
+
+- **Query:** "Use Seed3D on this character picture, then rig it."
+- **Must:** generate with `--option geometry_quality=high` (or `low` or `medium`) and `--option face_count=300000` or less, then run `videodraft rig 3d --asset <asset_id>` and quote both prices from `--estimate`.
+- **Must NOT:** generate at the default `xhigh`, whose 2 million triangles are over the 380,000 rigging limit, or set `face_count=300000` with `xhigh` or `ultra`.
+
 ## An Ideogram 4.6 edit keeps the source image
 
 - **Query:** "With Ideogram, turn the sky in this photo into a sunset and keep everything else exactly as it is."
@@ -423,6 +448,23 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Query:** (Blender selected in `<creative_routes>`) "Make a 6-second clip of the product turning and add it to my Blender scene."
 - **Must:** choose the model and payer and confirm the cost exactly as for any other clip, then add the clip in Blender.
 - **Must NOT:** switch models, payers or spending limits because the destination is Blender.
+
+## A Kling with no version is Kling 4.5 Preview
+
+- **Query:** "Make a 12-second Kling video of a lighthouse at dusk."
+- **Must:** run `videodraft generate video "<prompt>" --model kling-4.5-preview --duration 12`, quoted first with `--estimate`, and say a 1080p clip can take up to about 40 minutes.
+- **Must NOT:** pass `--quality`, `--no-audio`, `--seed` or `--segment`, or pick it ahead of Gemini Omni 1.2 Flash for a short clip that names no model.
+- **Companion query:** "Same shot with my character element and her voice." Use `kling-3.0` with `--start-image` and `--element`, because Kling 4.5 Preview takes no elements or voices.
+- **Companion query:** "Use Kling to make a clip that ends on this photo." Say Kling 4.5 Preview also needs a start image and ask for one, or offer HappyWan, which takes an end image alone (`--model happy-wan --end-image <photo>`). Don't send `--end-image` alone to Kling or make up a start image.
+
+## A Kling 4.5 Preview draft becomes a 1080p final
+
+- **Query:** "Give me a cheap Kling 4.5 test of this shot first, then finish it if I like it."
+- **Must:** run `videodraft generate video "<prompt>" --model kling-4.5-preview --draft`. As soon as the draft finishes, show it, quote `videodraft finalize-draft <id> --estimate`, and ask right away whether to render the final, naming the deadline the CLI printed (about an hour). On a yes, run `videodraft finalize-draft <id>`.
+- **Must NOT:** promise the final for later, render the prompt again at 1080p while the draft is still open (that is a different take), pass `--resolution 4k`, or draft first when the user only asked for a finished clip (a draft plus its final costs more than going straight to 1080p).
+- **Companion query:** (the next day) "OK, finish that draft." Say Kling keeps a draft for only about an hour, then quote a new 1080p clip from the same prompt and say it will be a different take.
+- **Companion query:** "The wait timed out." Run `videodraft wait <job> --wait-timeout 45m`. Never submit it again.
+- **Companion query:** (`generate video` ended with "The connection to VideoDraft was lost") "Try again." Look for the clip with `videodraft generations --type video` first, because the job may have started and may be charged. Submit again only when it isn't there.
 
 ## Kling 4.0 only when asked for
 
@@ -512,7 +554,7 @@ Each scenario: the request, and what a correct run must and must not do.
 ## HappyWan only when it fits or is asked for
 
 - **Query:** "Make one continuous 40-second take of a drone flying over a canyon at sunrise, with sound."
-- **Must:** say no Tier 1 model makes one take past 30 seconds, quote with `--estimate`, then run `videodraft generate video "<prompt>" --model happy-wan --duration 40`.
+- **Must:** pick HappyWan, the Tier 1 model for one take past 30 seconds, quote with `--estimate`, then run `videodraft generate video "<prompt>" --model happy-wan --duration 40`.
 - **Must NOT:** pick HappyWan for a request of 30 seconds or less that names no model, or pass `--seed` or `--negative`.
 
 ## A HappyWan edit goes through generate video
@@ -527,6 +569,33 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Query:** "Same 40-second canyon take, but I need it rendered as fast as possible."
 - **Must:** quote with `--estimate`, say Prime costs about 40% more per output second than HappyWan, then run `videodraft generate video "<prompt>" --model happy-wan-prime --duration 40`.
 - **Must NOT:** pick `happy-wan-prime` when the user did not ask for speed or name it, or send a Prime edit through `videodraft edit video`.
+
+## A single take past 45 seconds uses PixVerse V7
+
+- **Query:** "I need one unbroken 60-second shot that walks through our whole showroom, with sound."
+- **Must:** quote with `--estimate`, say why a Tier 2 model is needed (no Tier 1 model renders one take past 45 seconds), then run `videodraft generate video "<prompt>" --model pixverse-v7 --duration 60`.
+- **Must NOT:** pass `--auto-duration`, `--quality`, `--negative` or `--end-image`, or pick `pixverse-v7` for a shorter clip when the user did not name it.
+- **Companion query:** "With PixVerse, make 10 seconds that follow the camera move in this 6-second clip, starring this character." Run `videodraft generate video "<prompt citing @Image1 and @Video1>" --model pixverse-v7 --ref <character> --ref-video <clip> --ref-video-seconds 6 --duration 10`, quoted first with `--estimate`: the 6 reference seconds are billed on top of the 10.
+- **Companion query:** "Start exactly on this frame." Use `--start-image` alone, without `--ref` or `--ar`.
+
+## Muse Video 2 by name
+
+- **Query:** "Use Muse Video 2 for a 10-second vertical clip of Maya, from this photo, saying 'We open at nine.'"
+- **Must:** quote with `--estimate`, then run `videodraft generate video "<prompt with Maya from @Image1 and the quoted line>" --model muse-video-2 --ref <photo> --duration 10 --ar 9:16`.
+- **Must NOT:** pass `--resolution 1080p`, `--end-image`, `--no-audio`, `--seed`, `--negative` or `--quality`, use `--start-image` together with `--ref`, or pick Muse Video 2 over Gemini Omni 1.2 Flash for a plain request that names no model.
+
+## A Muse Video 2 edit keeps its source's length
+
+- **Query:** "With Muse Video 2, make the jacket in this 8-second clip red, and keep the sound."
+- **Must:** quote with `videodraft generate video "<prompt citing @Video1 and ending with: Keep @Video1's original audio unchanged.>" --model muse-video-2 --source-video <clip> --source-seconds 8 --video-task edit --estimate`, then run the same command without `--estimate`.
+- **Must NOT:** use `videodraft edit video` (it does not take Muse Video 2), pass another `--duration` (the edit would no longer match the 8-second sound), or say the source's seconds are free.
+- **Companion query:** "Now continue it for 10 seconds." Run `videodraft generate video "<prompt that says the previous video>" --model muse-video-2 --source-video <clip> --extend --duration 10`, without `--ref-video` or an @Video tag, and say the result is only the new clip.
+
+## Muse Image 2 names each reference once
+
+- **Query:** "With Muse Image 2, put the shoes from the second photo on the runner in the first, six versions as PNG."
+- **Must:** run `videodraft generate image "<prompt citing @Image1 and @Image2 once each>" --model muse-image-2 --ref <runner> --ref <shoes> --num 6 --format png`.
+- **Must NOT:** pass `--seed`, `--quality` or `--background`, cite an image that is not attached, or pick Muse Image 2 over Nano Banana 3 for a request that names no model.
 
 ## FLUX 3.1 for 4K with sound and references
 

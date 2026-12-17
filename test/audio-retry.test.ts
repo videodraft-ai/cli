@@ -21,6 +21,23 @@ describe("callAudioWithRetry", () => {
     expect(call).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps asking while a Lyria song is still being made", async () => {
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ToolError(
+          "generate_music",
+          "/api/generate-music failed [OPERATION_IN_PROGRESS]: This song is still being made.",
+        ),
+      )
+      .mockResolvedValueOnce({ success: true });
+
+    await expect(
+      callAudioWithRetry(call, { attempts: 2, wait: async () => {} }),
+    ).resolves.toEqual({ success: true });
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
   it("does not retry terminal provider errors", async () => {
     const error = new ToolError("generate_audio", "provider rejected input");
     const call = vi.fn().mockRejectedValue(error);

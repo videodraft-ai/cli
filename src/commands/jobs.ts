@@ -6,6 +6,11 @@ import type { Command } from "commander";
 import { buildContext, compact, sessionArg } from "../cli/context.js";
 import { emit, fmt, note, spinner, table } from "../cli/output.js";
 import { pollGenerationsBatch, extractOutputUrls } from "../core/poll.js";
+import {
+  klingFinalDeadline,
+  klingFinalHint,
+  type DraftReport,
+} from "../core/kling-draft.js";
 import { buildMediaDescriptors } from "../core/media.js";
 import {
   downloadOutputs,
@@ -16,13 +21,10 @@ import { CliError, EXIT } from "../core/errors.js";
 import { isModel3DResult, downloadModel3DPackage, model3DOutputFields, type Model3DDownload } from "../core/model3d.js";
 import { emit3DResult } from "./model3d.js";
 
-function draftDescription(draft?: {
-  canFinalize: boolean;
-  resolutions?: string[];
-  expiresAt?: string;
-  reason?: string;
-}): string {
+function draftDescription(draft?: DraftReport): string {
   if (!draft) return "";
+  const klingDeadline = klingFinalDeadline(draft);
+  if (klingDeadline) return `1080p ${klingDeadline}`;
   return draft.canFinalize
     ? `${draft.resolutions?.join("/") ?? "ready"}${draft.expiresAt ? " until " + draft.expiresAt : ""}`
     : draft.reason || "Unavailable";
@@ -56,7 +58,11 @@ export function registerJobCommands(program: Command): void {
       emit(ctx.out, { ...result, output_media: media }, (o) => {
         note(o, `${jobId}: ${result?.status ?? "unknown"}`);
         if (result?.draft)
-          note(o, `Draft finalization: ${draftDescription(result.draft)}`);
+          note(
+            o,
+            klingFinalHint(result.draft, jobId) ??
+              `Draft finalization: ${draftDescription(result.draft)}`,
+          );
         if (result?.status === "failed" && result?.error) {
           note(o, fmt.red(o, String(result.error)));
         }
@@ -172,6 +178,8 @@ export function registerJobCommands(program: Command): void {
             for (const f of row.downloaded_files ?? [])
               note(o, fmt.dim(o, savedLine(f)));
             if (row.manifest_path) note(o, fmt.dim(o, `Manifest: ${row.manifest_path}`));
+            const finalHint = klingFinalHint(row.draft, row.job_id);
+            if (finalHint) note(o, finalHint);
           }
         });
         if (failures > 0) process.exitCode = 1;
@@ -193,7 +201,7 @@ export function registerJobCommands(program: Command): void {
     )
     .option("--project <id>", "scope to a project's generations")
     .option("--model <id>", "filter by exact model id")
-    .option("--drafts", "show Seedance 2.5 drafts")
+    .option("--drafts", "show Seedance 2.5 and Kling 4.5 Preview drafts")
     .option("--favorites", "only starred generations")
     .option("--full", "include full parameters (JSON output)")
     .option("--limit <n>", "max rows (default 30)")
@@ -283,7 +291,11 @@ export function registerJobCommands(program: Command): void {
         );
         note(o, `${g?.type ?? ""} · ${g?.model ?? ""}`);
         if (g?.draft)
-          note(o, `Draft finalization: ${draftDescription(g.draft)}`);
+          note(
+            o,
+            klingFinalHint(g.draft, g.id ?? generationId) ??
+              `Draft finalization: ${draftDescription(g.draft)}`,
+          );
         if (g?.prompt) note(o, `prompt: ${g.prompt}`);
         if (g?.inputImageUrl) note(o, `input: ${g.inputImageUrl}`);
         if (g?.parameters && Object.keys(g.parameters).length > 0) {

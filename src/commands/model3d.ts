@@ -7,6 +7,7 @@ import {
   buildContext,
   collect,
   compact,
+  seed3dWaitContext,
   sessionProfileKey,
   type CommandContext,
 } from "../cli/context.js";
@@ -29,6 +30,22 @@ import { coerceArgValue } from "./tools.js";
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type InputMode = "text" | "image" | "multi_image";
+
+/** How many --ref images each model takes in multi_image mode. */
+const MULTI_IMAGE_VIEWS: Record<string, { min: number; max: number }> = {
+  "meshy-7": { min: 1, max: 4 },
+  "tripo-h3.1": { min: 2, max: 4 },
+  "seed3d-3.0": { min: 1, max: 6 },
+};
+const MODEL_ALIASES: Record<string, string> = {
+  // The meshy-7 id runs Meshy 7.5, so accept the version names as well.
+  // meshy-7.1 stays for scripts written before the switch to 7.5.
+  "meshy-7.5": "meshy-7",
+  "meshy-7.1": "meshy-7",
+  seed3d: "seed3d-3.0",
+  "seed3d-3": "seed3d-3.0",
+};
+const modelId = (name: string): string => MODEL_ALIASES[name] ?? name;
 
 /** Preserve provider-native keys and JSON values, including false and zero. */
 export function parse3DOptions(
@@ -119,8 +136,24 @@ function requestScope(ctx: CommandContext): string {
   return `${ctx.baseUrl}\n${sessionProfileKey(ctx.profileName, ctx.flags.token ?? process.env.VIDEODRAFT_API_KEY)}`;
 }
 
+const isHttpUrl = (ref: string): boolean => /^https?:\/\//i.test(ref);
+
+/** Local files given for image options, such as back_image_url=./back.png. */
+function localImageOptions(
+  options: Record<string, unknown>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(options).filter(
+      (entry): entry is [string, string] =>
+        entry[0].endsWith("_image_url") &&
+        typeof entry[1] === "string" &&
+        !isHttpUrl(entry[1]),
+    ),
+  );
+}
+
 function validateLocalImage(ref: string): void {
-  if (/^https?:\/\//i.test(ref)) return;
+  if (isHttpUrl(ref)) return;
   if (!fs.existsSync(ref) || !fs.statSync(ref).isFile())
     throw new CliError(
       `Reference is neither a public HTTP(S) URL nor a local image file: ${ref}`,
@@ -233,26 +266,23 @@ async function submit3D(
       `Request ID: ${id} (reuse --request-id ${id} if submission is interrupted).`,
     ),
   );
+  // Shown for refusals too, so it must not tell the caller to repeat those.
+  const recovery = `If the reply was lost, run the same command with --request-id ${id}. It won't charge twice.`;
   let submitted: any;
   try {
     submitted = await ctx.client.callTool(tool, args);
   } catch (error) {
     // The caller needs the id even if the provider accepted a request whose reply was lost.
     if (error instanceof CliError) {
-      throw new CliError(
-        error.message,
-        error.exitCode,
-        `Retry the same command with --request-id ${id}.`,
-        {
-          ...(error.data && typeof error.data === "object" ? error.data : {}),
-          request_id: id,
-        },
-      );
+      throw new CliError(error.message, error.exitCode, recovery, {
+        ...(error.data && typeof error.data === "object" ? error.data : {}),
+        request_id: id,
+      });
     }
     throw new CliError(
       error instanceof Error ? error.message : String(error),
       EXIT.ERROR,
-      `Retry the same command with --request-id ${id}.`,
+      recovery,
       { request_id: id },
     );
   }
@@ -290,9 +320,13 @@ export function register3DGenerationCommand(generate: Command): void {
     generate
       .command("3d [prompt]")
       .description(
-        "Generate a saved 3D asset through Fal (Meshy 7.5 or Tripo H3.1)",
+        "Generate a saved 3D asset through Fal (Meshy 7.5, Tripo H3.1 or Seed3D 3.0)",
       )
-      .option("--model <id>", "meshy-7 (Meshy 7.5) | tripo-h3.1", "meshy-7")
+      .option(
+        "--model <id>",
+        "meshy-7 (Meshy 7.5) | tripo-h3.1 | seed3d-3.0 (images only)",
+        "meshy-7",
+      )
       .option(
         "--input-mode <mode>",
         "text | image | multi_image; inferred from references by default",
@@ -306,39 +340,47 @@ export function register3DGenerationCommand(generate: Command): void {
   ).action(async function (this: Command, prompt?: string) {
     const ctx = buildContext(this);
     const opts = this.opts<any>();
-    // The meshy-7 id runs Meshy 7.5, so accept the version names as well.
-    // meshy-7.1 stays for scripts written before the switch to 7.5.
-    if (["meshy-7.5", "meshy-7.1"].includes(opts.model)) opts.model = "meshy-7";
-    if (!["meshy-7", "tripo-h3.1"].includes(opts.model))
+    const model = modelId(opts.model);
+    const views = MULTI_IMAGE_VIEWS[model];
+    if (!views)
       throw new CliError(
-        "--model must be meshy-7 or tripo-h3.1. Use models 3d --json for the live catalog.",
+        `--model must be one of ${Object.keys(MULTI_IMAGE_VIEWS).join(", ")}. Use models 3d --json for the live catalog.`,
         EXIT.USAGE,
       );
     const refs: string[] = opts.ref;
     const mode = infer3DInputMode(opts.inputMode, refs, prompt);
-    const minimumViews = opts.model === "tripo-h3.1" ? 2 : 1;
+    if (mode === "text" && model === "seed3d-3.0")
+      throw new CliError(
+        "seed3d-3.0 starts from images only. Pass --ref, or use meshy-7 or tripo-h3.1 for text.",
+        EXIT.USAGE,
+      );
     if (
       mode === "multi_image" &&
-      (refs.length < minimumViews || refs.length > 4)
+      (refs.length < views.min || refs.length > views.max)
     ) {
       throw new CliError(
-        `${opts.model} multi-image input requires ${minimumViews}-4 --ref images. Tripo order: front, left, back, right.`,
+        `${model} multi-image input requires ${views.min}-${views.max} --ref images. Tripo order: front, left, back, right. Seed3D order: front, left, back, right, top, bottom.`,
         EXIT.USAGE,
       );
     }
     refs.forEach(validateLocalImage);
     const options = parse3DOptions(opts.options, opts.option);
+    const localOptions = localImageOptions(options);
+    Object.values(localOptions).forEach(validateLocalImage);
     const id = requestId(opts.requestId);
     if (opts.estimate) {
       const estimate = await ctx.client.callTool(
         "estimate_3d",
         compact({
           operation: "generate",
-          model: opts.model,
+          model,
           input_mode: mode,
           prompt,
           image_count: refs.length || undefined,
-          options,
+          // Local images have no URL yet, and an image option never changes the price.
+          options: Object.fromEntries(
+            Object.entries(options).filter(([key]) => !(key in localOptions)),
+          ),
         }),
       );
       emit(ctx.out, {
@@ -352,29 +394,39 @@ export function register3DGenerationCommand(generate: Command): void {
       id,
       {
         operation: "generate",
-        model: opts.model,
+        model,
         input_mode: mode,
         prompt,
         refs: refs.map(localReferenceIdentity),
-        options,
+        options: {
+          ...options,
+          ...Object.fromEntries(
+            Object.entries(localOptions).map(([key, file]) => [
+              key,
+              localReferenceIdentity(file),
+            ]),
+          ),
+        },
         project_id: normalize3DUuid(opts.project),
       },
       async () => {
+        const imageUrl = async (ref: string): Promise<string> => {
+          if (isHttpUrl(ref)) return ref;
+          note(ctx.out, fmt.dim(ctx.out, `Uploading ${ref}...`));
+          return (await uploadFile(ctx.client, ref)).url;
+        };
         const images: string[] = [];
-        for (const ref of refs) {
-          if (/^https?:\/\//i.test(ref)) images.push(ref);
-          else {
-            note(ctx.out, fmt.dim(ctx.out, `Uploading ${ref}...`));
-            images.push((await uploadFile(ctx.client, ref)).url);
-          }
-        }
+        for (const ref of refs) images.push(await imageUrl(ref));
+        const uploadedOptions: Record<string, string> = {};
+        for (const [key, file] of Object.entries(localOptions))
+          uploadedOptions[key] = await imageUrl(file);
         return compact({
-          model: opts.model,
+          model,
           input_mode: mode,
           prompt,
           image_url: mode === "image" ? images[0] : undefined,
           image_urls: mode === "multi_image" ? images : undefined,
-          options,
+          options: { ...options, ...uploadedOptions },
           request_id: id,
           project_id: normalize3DUuid(opts.project),
         });
@@ -388,7 +440,12 @@ export function register3DGenerationCommand(generate: Command): void {
           `Reusing saved request ${id} and its uploaded references.`,
         ),
       );
-    await submit3D(ctx, "generate_3d", prepared.args, opts);
+    await submit3D(
+      model === "seed3d-3.0" ? seed3dWaitContext(ctx) : ctx,
+      "generate_3d",
+      prepared.args,
+      opts,
+    );
   });
 }
 
@@ -509,7 +566,7 @@ export function register3DAssetCommands(program: Command): void {
       const result: any = await ctx.client.callTool(
         "list_3d_assets",
         compact({
-          model: opts.model,
+          model: opts.model && modelId(opts.model),
           project_id: normalize3DUuid(opts.project),
           status: opts.status,
           limit: pagination(opts.limit, "--limit", 1),

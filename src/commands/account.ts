@@ -120,7 +120,7 @@ export function registerAccountCommands(program: Command): void {
     )
     .option(
       "--ref-video-seconds <seconds>",
-      "MiniMax H3 / H3 Max, Seedance, Kling 4.0 or Kling 4.0 Flash combined reference-video duration; for kling-4.0-video-edit and kling-4.0-flash-video-edit, the source video's length; for happy-wan and happy-wan-prime, every input video second, the edit or extend source included",
+      "MiniMax H3 / H3 Max, Seedance, PixVerse V7, Kling 4.0 or Kling 4.0 Flash combined reference-video duration; for kling-4.0-video-edit and kling-4.0-flash-video-edit, the source video's length; for happy-wan, happy-wan-prime and muse-video-2, every input video second, the edit or extend source included",
     )
     .option(
       "--edit-precision <mode>",
@@ -410,8 +410,10 @@ export function registerAccountCommands(program: Command): void {
             if (rig)
               note(
                 o,
-                `Humanoid rigging: ${rig.credits} credits; preset animation adds ${rig.animation_addon_credits} credits.`,
+                `Humanoid rigging: ${rig.credits} credits; preset animation adds ${rig.animation_addon_credits} credits.${rig.max_triangles ? ` Takes GLBs of up to ${rig.max_triangles} triangles.` : ""}`,
               );
+            for (const model of models)
+              if (model.best_for) note(o, `${model.name}: ${model.best_for}`);
             note(
               o,
               "Use --json for exact options, defaults, input limits, and pricing notes. Use generate 3d --estimate for your selected recipe and BYOK status.",

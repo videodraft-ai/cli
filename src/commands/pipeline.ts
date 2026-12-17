@@ -8,7 +8,9 @@ import { Option, type Command } from "commander";
 import { buildContext, compact, imageWaitContext } from "../cli/context.js";
 import { emit, fmt, note, spinner } from "../cli/output.js";
 import {
+  callPaidTool,
   extractOutputUrls,
+  isLostAnswer,
   pollGenerationsBatch,
   pollExport,
 } from "../core/poll.js";
@@ -111,15 +113,15 @@ export function registerPipelineCommands(program: Command): void {
           }),
         );
       } catch (err: any) {
-        // The pipeline runs several model steps; a transport timeout does NOT
-        // mean the project wasn't created server-side. Re-creating would
-        // duplicate it — point at the resume path instead.
+        // The pipeline runs several model steps; a lost answer does NOT mean
+        // the project wasn't created server-side. Re-creating would duplicate
+        // it: point at the resume path instead.
         if (
-          err?.name === "TimeoutError" ||
+          isLostAnswer(err) ||
           /timed? ?out|abort/i.test(String(err?.message))
         ) {
           throw new CliError(
-            "The request timed out, but the project was likely still created server-side.",
+            "VideoDraft did not answer, but the project was likely still created server-side.",
             EXIT.ERROR,
             "Run `videodraft projects list`, take the most recent project, and resume with `videodraft create ... --project <id>` (or continue with `videodraft shots <id>`). Do not re-run create from scratch.",
           );
@@ -166,14 +168,17 @@ export function registerPipelineCommands(program: Command): void {
       "--background <mode>",
       "Ideogram 4.6: opaque or transparent. Seedream 5.5 also accepts auto.",
     )
-    .option("--format <format>", "Seedream 5.5: png | jpeg")
+    .option(
+      "--format <format>",
+      "Seedream 5.5: png | jpeg. Muse Image 2: jpeg | png | webp",
+    )
     .option(
       "--image-width <px>",
-      "Seedream 5.5 or Ideogram 4.6 custom output width (Fal or VideoDraft)",
+      "Seedream 5.5, Ideogram 4.6 or Muse Image 2 custom output width (Fal or VideoDraft)",
     )
     .option(
       "--image-height <px>",
-      "Seedream 5.5 or Ideogram 4.6 custom output height (Fal or VideoDraft)",
+      "Seedream 5.5, Ideogram 4.6 or Muse Image 2 custom output height (Fal or VideoDraft)",
     )
     .option("--watermark", "Seedream 5.5: add Fal's visible watermark")
     .option(
@@ -254,7 +259,8 @@ export function registerPipelineCommands(program: Command): void {
       }
 
       capture("cli_shots", { grid: Boolean(opts.grid) });
-      const submitted: any = await ctx.client.callTool(
+      const submitted: any = await callPaidTool(
+        ctx.client,
         "generate_shot_images",
         compact({
           project_id: projectId,
@@ -279,11 +285,20 @@ export function registerPipelineCommands(program: Command): void {
       );
       const jobIds: string[] =
         submitted?.job_ids ?? (submitted?.job_id ? [submitted.job_id] : []);
+      const failedScenes: any[] = submitted?.failed_scenes ?? [];
+      const noteFailedScenes = (o: typeof ctx.out) => {
+        for (const scene of failedScenes)
+          note(
+            o,
+            fmt.red(o, `Scene ${scene.scene_index} got no job: ${scene.error}`),
+          );
+      };
       if (opts.wait === false || jobIds.length === 0) {
         emit(ctx.out, submitted, (o) => {
           note(o, `Submitted ${jobIds.length || "?"} job(s).`);
           for (const id of jobIds)
             note(o, fmt.dim(o, `  videodraft status ${id}`));
+          noteFailedScenes(o);
         });
         return;
       }
@@ -318,6 +333,7 @@ export function registerPipelineCommands(program: Command): void {
                 ),
               };
             }),
+            ...(failedScenes.length ? { failed_scenes: failedScenes } : {}),
           },
           (o) => {
             note(
@@ -329,6 +345,7 @@ export function registerPipelineCommands(program: Command): void {
                   )
                 : fmt.red(o, `${failed}/${results.length} job(s) failed.`),
             );
+            noteFailedScenes(o);
           },
         );
         if (failed > 0) process.exitCode = 1;
@@ -384,7 +401,8 @@ export function registerPipelineCommands(program: Command): void {
       );
       let result: any;
       try {
-        result = await ctx.client.callTool(
+        result = await callPaidTool(
+          ctx.client,
           "produce_project",
           compact({
             project_id: projectId,

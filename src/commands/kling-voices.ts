@@ -5,6 +5,7 @@ import type { Command } from "commander";
 import { buildContext } from "../cli/context.js";
 import { emit, fmt, kv, note } from "../cli/output.js";
 import { UsageError } from "../core/errors.js";
+import { callPaidTool } from "../core/poll.js";
 import { resolveRefs } from "./generate.js";
 
 export function registerKlingVoiceCommands(program: Command): void {
@@ -100,7 +101,7 @@ export function registerKlingVoiceCommands(program: Command): void {
         }
       }
       const [voiceUrl] = await resolveRefs(ctx, [source]);
-      const result: any = await ctx.client.callTool("create_kling_voice", {
+      const result: any = await callPaidTool(ctx.client, "create_kling_voice", {
         name,
         voice_url: voiceUrl,
         consent_confirmed: true,

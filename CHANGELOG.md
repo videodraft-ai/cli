@@ -5,6 +5,168 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-17
+
+### Added
+
+- `generate video --model kling-4.5-preview` (Kling 4.5 Preview; `kling45`,
+  `kling4.5`, `kling-4.5`, `kling-4-5`, `kling-v4.5` and `kling_4_5` also
+  work): a prompt, or `--start-image` with an optional `--end-image`, 3-45 whole
+  seconds (default 5), `--resolution 1080p` (default) or `480p`, and
+  `--ar 16:9|9:16|1:1|4:3|3:4|21:9` in text mode. Audio is always on. With a
+  start image the prompt is optional, and it can cite the start image as
+  `@image_1` and the end image as `@image_2`. The CLI refuses `--end-image`
+  without `--start-image`, references, elements, voices, `--segment`,
+  `--seed`, `--negative`, `--quality` and `--no-audio` before anything is
+  uploaded or charged.
+- Kling 4.5 Preview drafts. Every 480p clip is a draft, and `--draft` picks
+  480p. For about an hour after it finishes, `finalize-draft <id>` renders it
+  at 1080p with the same length, motion and composition, as a new paid job. A
+  draft has one final: running the command again returns it and charges nothing.
+- The deadline for that final, in local time with the command to run:
+  `Render the 1080p final by 5:19 AM: videodraft finalize-draft <id>`.
+  `generate video`, `wait`, `status` and `generation` print it, and `--json`
+  keeps the ISO time in `draft.expiresAt`.
+- `generate video --model pixverse-v7` (PixVerse V7; `pixverse`, `pixverse7`,
+  `pixversev7`, `pixverse-7` and `pixverse_v7` also work): one take of 3-60
+  whole seconds (default 5) at `--resolution 480p|720p|1080p|2K` (720p
+  default), with audio unless you pass `--no-audio`. It takes a prompt, one
+  `--start-image` (the prompt is optional then), or up to 30 `--ref` images,
+  5 `--ref-video` clips and 5 `--ref-audio` clips cited as @Image1, @Video1
+  and @Audio1. Reference video seconds are billed, so `--estimate` takes
+  `--ref-video-seconds`. The CLI refuses end frames, edits, extensions,
+  `--negative`, `--quality` and `--auto-duration` before anything is uploaded
+  or charged.
+- `generate video --model muse-video-2` (Meta Muse Video 2; `muse-video`,
+  `musevideo2` and `muse_video_2` also work): 4-30 whole seconds (default 5)
+  at 720p with sound always on. The flags pick the mode: a prompt; one
+  `--start-image`; up to 20 `--ref` images, 5 `--ref-video` clips and 5
+  `--ref-audio` clips cited as @Image1, @Video1 and @Audio1; or a
+  `--source-video` with `--video-task edit` (change it) or `--extend`
+  (continue it, returning only the new clip). An edit keeps the source's
+  length and shape unless you pass `--duration` or `--ar`. Input video seconds
+  are billed, so `--estimate` takes `--source-seconds` and
+  `--ref-video-seconds`. The CLI refuses end frames, `--seed`, `--negative`,
+  `--quality`, `--no-audio` and `--auto-duration` before anything is uploaded
+  or charged.
+- `generate 3d --model seed3d-3.0` (Seed3D 3.0 by ByteDance; `seed3d` also
+  works): a cheaper choice than Meshy for props, products, vehicles and other
+  objects. `meshy-7` stays the default. It starts from images only: one
+  `--ref`, or up to 6 in the order front, left, back, right, top, bottom. Its
+  options are `geometry_quality` (`low` to `ultra`), `face_count`,
+  `geometry_detail`, `texture` and `texture_resolution` (`4k` or `8k`). It
+  returns one GLB without a preview image.
+- The image options of `generate 3d` take local files, such as
+  `--option back_image_url=./back.png` for Seed3D or
+  `--option texture_image_url=./look.png` for Meshy. `--estimate` uploads
+  nothing.
+- `generate image --model muse-image-2` (Meta Muse Image 2): 1 credit per image
+  at any size. Up to 10 `--ref` images cited as @Image1, `--ar auto` or any
+  ratio from 1:4 to 4:1, `--resolution 1K|1.5K|2K` or an exact
+  `--image-width` and `--image-height`, `--num 1-10`, and
+  `--format jpeg|png|webp`. `shots` takes the same format and size flags.
+- Lyria 4 in `generate music` (`--model lyria-4`, and the server's new
+  default): songs of about 45 seconds to 5 minutes, with vocals or
+  instrumental.
+- `generate music "<one change>" --edit <generation_id>` changes a finished
+  Lyria 4 song. The result is a new song and the original stays.
+- `generate music --ref-audio <url|file>` without a plan gives Lyria 4 one
+  instrumental MP3 or WAV clip to follow. With `--plan` or `--section` it is
+  still the ElevenLabs style reference.
+- `generate music --format mp3|wav` and `--idempotency-key` work with Lyria 4.
+- `generate music --length` and `--instrumental` work with Lyria. They are added
+  to the prompt of a new song, so the length is approximate. An edit ignores
+  them.
+
+### Changed
+
+- `finalize-draft` looks the draft up first and finishes Seedance 2.5 and
+  Kling 4.5 Preview drafts. `--resolution` is now optional and defaults to
+  `1080p`; `4k` is for Seedance drafts only.
+- `generate video` and `finalize-draft` wait up to 45 minutes for Kling 4.5
+  Preview unless `--wait-timeout` is set, because a 1080p clip can take about
+  40. `videodraft wait` still stops after 10 minutes by default, so pass
+  `--wait-timeout 45m` there.
+- `generate music --estimate` without `--model` quotes the model the server
+  will pick: Lyria 4, or Lyria 3.5 with `--ref` images or on your own Fal key.
+- `generate music` waits as long as the server works on a song. Songs that took
+  more than 5 minutes used to end in an error.
+- When the reply for a song is lost, the error says how to find that song and,
+  when it is safe, how to repeat the request without paying twice. With
+  `--model lyria-4`, `--edit`, `--ref-audio`, ElevenLabs Music or your own
+  `--idempotency-key`, the CLI first keeps asking by itself.
+- A wait for a job keeps going through failed status checks for up to 5
+  minutes. One failed check used to end it. `wait` with several jobs no longer
+  reports a job as failed when only its status check failed.
+- Once a job has started, every error names its ID and the command that picks it
+  up again, also under `--json` (`details.job_id` and `details.resume_command`).
+  When stderr is not a terminal, both are printed there as soon as the job
+  starts.
+- When the reply to a paid command is lost, the error says that the job may have
+  started and may be charged, and names the command that shows it, such as
+  `videodraft generations --type video`. This covers images, videos, edits,
+  motion control, lip-sync, upscales, sounds, `shots`, `produce`, avatar
+  renders, Kling voices and `call`. The CLI never starts a job twice by itself.
+- `create` says that the project was probably made after any lost answer, not
+  only after a timeout. `shots` names the scenes that got no job, and `produce`
+  no longer says to run it again when a new scene video's reply was lost, because
+  that would pay for every scene again.
+- `generate video` without `--model` runs on a model that can make the request:
+  Gemini Omni 1.2 Flash first, then Seedance 2.5 for 16-30 seconds, HappyWan for
+  31-45 and PixVerse V7 for one take up to 60. Requests over 15 seconds used to
+  be refused. `--estimate` quotes the same model. Long extensions, and
+  extensions with many references, run on HappyWan.
+- `generate video` prints which model ran and why, and what happened to the
+  sound, after a wait too. `--json` has them in `model_note` and `audio_note`.
+- `rig 3d` refuses a GLB over 380,000 triangles before anything is charged, and
+  says how to make a lighter one. These jobs used to start, fail and be
+  refunded.
+- Meshy's `enable_rigging=true` now makes a model of 300,000 triangles unless
+  you set the remesh options. Full-detail models were usually too heavy for the
+  rigger, so the whole job failed. Keep the full model with
+  `should_remesh=false`.
+- `generate 3d --model seed3d-3.0` waits up to 25 minutes unless
+  `--wait-timeout` is set.
+- `models 3d` says what each 3D model is best for and how many triangles rigging
+  takes.
+- `--negative` help names the models that use it: Kling 3.0, 2.6 Pro and 2.5 Pro,
+  Luma Ray Flash and Wan 2.7. It used to say all Kling models.
+- The skill lists `kling-4.5-preview` as Tier 1 in the slot `kling-4.0` held,
+  for a prompt, or a start frame with an optional end frame. `kling-4.0` is now
+  Tier 2: by name, or for multi-prompt shots past 15 seconds and elements beside
+  reference videos. Kling 3.0 and O3 stay Tier 1 for elements, voices,
+  multi-prompt shots and 4K.
+- The skill lists `pixverse-v7` as Tier 2: by name, or for one take longer than
+  45 seconds, which no other model renders.
+- The skill lists `muse-video-2` and `muse-image-2` as Tier 1, and never as a
+  default.
+- The skill keeps `meshy-7` as the 3D default and offers `seed3d-3.0` when the
+  user wants a cheaper object from photos.
+- The skill lists `lyria-4` as the music default, and `elevenlabs-music-v2.5`
+  for tracks under 45 seconds or an exact length. `lyria-3.5` is now Tier 2: it
+  runs for music from images, on the user's own Fal key, or by name.
+
+### Compatibility
+
+- Kling 4.5 Preview and the `finalize_kling_draft` tool need the VideoDraft
+  backend release that adds them, which deploys separately. Until then the
+  server refuses `--model kling-4.5-preview` as an unsupported model before
+  anything is charged. Seedance drafts work as before.
+- Muse Video 2, Muse Image 2 and PixVerse V7 need the same backend release, and
+  so does `generate video` over 15 seconds without `--model`. Until then the
+  server refuses them before anything is charged.
+- Seed3D 3.0 and the two rigging changes need the same backend release. Until
+  then the server refuses `seed3d-3.0` before anything is charged.
+- Lyria 4 needs the same backend release. Until then plain `generate music`
+  runs on Lyria 3.5. `--model lyria-4`, `--edit`, `--ref-audio` without a plan,
+  and `--format` or `--idempotency-key` with Lyria are refused before anything
+  is charged, and `--length` and `--instrumental` do nothing with Lyria.
+- Older CLIs keep working against the new backend, where plain
+  `generate music` runs on Lyria 4. Their `--estimate` without `--model` still
+  quotes Lyria 3.5, which costs a little less.
+- The CLI bundled inside an installed VideoDraft macOS app updates with the
+  desktop app; publishing this npm package does not replace that binary.
+
 ## [0.49.0] - 2026-12-14
 
 ### Added
@@ -12,7 +174,7 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 - `videodraft drive`: the user's private Drive folders, shared by the web,
   the Mac app and agents. `drive push` uploads files and folders (unchanged
   files are skipped, big files resume after a dropped connection), `drive
-  pull` downloads a file or a folder, and `ls`, `find`, `mkdir`, `mv`,
+pull` downloads a file or a folder, and `ls`, `find`, `mkdir`, `mv`,
   `rename`, `rm`, `restore`, `versions`, `url` and `share` manage what is
   there. `--workspace` picks a team's Drive.
 - `videodraft storage`: storage used and allowed for the user's plan.
@@ -49,7 +211,7 @@ All notable changes to the `videodraft` CLI. Format loosely follows
   `--source-video` with `--video-task edit` or `--extend`. Output costs about
   40% more per second than HappyWan and input video seconds cost a little
   less. `--estimate`, `--source-seconds` and `costs happy-wan-prime
-  --ref-video-seconds` quote it, and `edit video --model happy-wan-prime`
+--ref-video-seconds` quote it, and `edit video --model happy-wan-prime`
   points to the matching `generate video` command.
 - `generate video --model flux-3.1` (FLUX 3.1 by Black Forest Labs; `flux31`
   also works): text, one `--start-image`, or 1-8 references in total across
@@ -117,7 +279,7 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 - Nano Banana 3 (`nano-banana-3`) is the default image model for
   `generate image`, its `--estimate`, and the `shots --estimate` fallback.
   It takes up to 14 `--ref` images and one `--video-ref`, `--resolution
-  1K|2K|4K|8K`, the 2.1 aspect ratios plus `4:1`, `1:4`, `8:1` and `1:8`,
+1K|2K|4K|8K`, the 2.1 aspect ratios plus `4:1`, `1:4`, `8:1` and `1:8`,
   `--background auto|opaque|transparent` (transparent returns a PNG with
   alpha), `--thinking-level minimal|medium|high` and
   `--google-search-grounding`. Thinking, web search and backgrounds cost
@@ -228,7 +390,7 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 - `render batch` reads a fifth column, `machines`, and takes `--machines` for
   lines without one.
 - `--test --machines <n>` also quotes that many machines; `--test --within
-  <minutes>` names the fewest machines that finish the range in that time.
+<minutes>` names the fewest machines that finish the range in that time.
 - `render list --name-prefix <prefix>`: every job whose name starts with it,
   with a totals line (jobs, GPU time, credits) over all of them, not just the
   page. An older server's page is totalled locally, and says so.
@@ -244,7 +406,7 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 - Leaving out `--machines` sends nothing new: jobs run exactly as with 0.44.3.
 - The bundled skill sizes jobs at 10 to 15 minutes per machine and uses
   `--machines` instead of splitting one long range into jobs by hand; `render
-  batch` stays for many shots.
+batch` stays for many shots.
 
 ## [0.44.3] - 2026-11-30
 
@@ -305,7 +467,7 @@ All notable changes to the `videodraft` CLI. Format loosely follows
   Eevee's shader compile), the steady time per frame and an estimate of the
   time and credits for the whole range. Also on `render session blender`.
 - `render batch <file|->`: many renders from one file, one `scene, frames,
-  name, gpu` line each (`--session <name>` for .blend paths in a Cloud
+name, gpu` line each (`--session <name>` for .blend paths in a Cloud
   session). It submits 4 at a time (`--concurrency`), waits for room while 100
   jobs are queued (`--queue-wait`), retries network and server errors (an
   identical submit returns the job already queued, so a retry never pays

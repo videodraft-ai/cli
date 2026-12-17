@@ -1,7 +1,7 @@
 import { RpcError, ToolError } from "./errors.js";
 
 const RETRYABLE_AUDIO_ERROR =
-  /already in progress|still being reconciled|settlement is still pending|recovery_pending/i;
+  /already in progress|operation_in_progress|still being reconciled|settlement is still pending|recovery_pending/i;
 
 export interface AudioRetryOptions {
   attempts?: number;

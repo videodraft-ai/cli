@@ -110,21 +110,51 @@ export function seedanceRetryPreservedHint(value: unknown): string | undefined {
 }
 
 /**
- * A submission whose response was lost may still be running and billed. The
- * server keeps its claim so a later produce reattaches it, so the one thing
- * the caller must NOT do is resubmit.
+ * A submission whose response was lost may still be running and billed, so the
+ * one thing the caller must NOT do is resubmit. A retry keeps its claim on the
+ * server and a later produce reattaches it. A first run has no claim: its
+ * segments name the place to look, and producing again pays for every scene.
  */
 export function seedanceUnresolvedSubmissionHint(
   value: unknown,
 ): string | undefined {
   const segments = (value as any)?.failed_segments;
   if (!Array.isArray(segments)) return undefined;
-  if (
-    !segments.some((segment: any) => segment?.submission_unresolved === true)
-  ) {
-    return undefined;
-  }
+  const lost = segments.filter(
+    (segment: any) => segment?.submission_unresolved === true,
+  );
+  if (lost.length === 0) return undefined;
+  if (lost.some((segment: any) => segment.check_with))
+    return `Some submissions were never acknowledged and may be running and charged. Look for them with: videodraft generations --type video --project ${(value as any).project_id}. Do not produce again for them: that would make and charge every scene again.`;
   return "Some submissions were never acknowledged and may still be running. Re-run produce to reattach them before retrying — do not resubmit.";
+}
+
+/**
+ * An error that ended the wait for work the server had already accepted. That
+ * work goes on, and stays charged, so the error says how to get it back: in
+ * the hint for people, and as job_id and resume_command under --json.
+ */
+export function withJobRecovery(
+  error: unknown,
+  jobIds: string[],
+  resumeCommand: string,
+  lead = jobIds.length === 1
+    ? "The job keeps running on VideoDraft. Pick it up with:"
+    : "The jobs keep running on VideoDraft. Pick them up with:",
+): CliError {
+  const known =
+    error instanceof CliError
+      ? error
+      : new CliError(error instanceof Error ? error.message : String(error));
+  if (known.hint?.includes(resumeCommand)) return known;
+  const recovery = `${lead} ${resumeCommand}`;
+  known.hint = known.hint ? `${known.hint} ${recovery}` : recovery;
+  known.data = {
+    ...(known.data && typeof known.data === "object" ? known.data : {}),
+    ...(jobIds.length === 1 ? { job_id: jobIds[0] } : { job_ids: jobIds }),
+    resume_command: resumeCommand,
+  };
+  return known;
 }
 
 export class TimeoutError extends CliError {

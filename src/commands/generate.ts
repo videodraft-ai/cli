@@ -19,11 +19,26 @@ import {
   collect,
   compact,
   imageWaitContext,
+  kling45WaitContext,
   sessionArg,
   type CommandContext,
 } from "../cli/context.js";
 import { emit, fmt, note, spinner } from "../cli/output.js";
-import { pollGeneration, extractOutputUrls } from "../core/poll.js";
+import {
+  callPaidTool,
+  isLostAnswer,
+  pollGeneration,
+  extractOutputUrls,
+  resumeWaitCommand,
+  withLostSubmit,
+} from "../core/poll.js";
+import { klingFinalHint } from "../core/kling-draft.js";
+import {
+  LYRIA_4_MODEL,
+  LYRIA_FALLBACK_MODEL,
+  LYRIA_MUSIC_MODELS,
+  lyriaMusicRefusal,
+} from "../core/lyria-music.js";
 import { buildMediaDescriptors } from "../core/media.js";
 import {
   downloadOutputs,
@@ -36,7 +51,8 @@ import {
   isRetryableAudioError,
 } from "../core/audio-retry.js";
 import { capture } from "../cli/telemetry.js";
-import { CliError, EXIT } from "../core/errors.js";
+import { defaultVideoModel } from "../core/default-video-model.js";
+import { CliError, EXIT, withJobRecovery } from "../core/errors.js";
 import { register3DGenerationCommand } from "./model3d.js";
 
 /** Any URI scheme (http(s), gs://, data:, …) passes through; a bare path is a local file. */
@@ -52,11 +68,13 @@ const SEED_AUDIO_MAX_REFERENCES = 6;
 const SEED_AUDIO_DEFAULT_SAMPLE_RATE = 44100;
 /** Ogg Opus output exists only at 48 kHz. */
 const SEED_AUDIO_OGG_OPUS_SAMPLE_RATE = 48000;
-const LYRIA_MUSIC_MODELS = [
-  "lyria-3-clip-preview",
-  "lyria-3.5",
-  "lyria-3-pro-preview",
-];
+const LYRIA_OUTPUT_FORMATS = ["mp3", "wav"];
+/** Lyria 4's reference clip. Mirrors app/config/lyria-music.ts; the server
+ *  also checks its length (3-307 s). */
+const LYRIA_REFERENCE_AUDIO = {
+  extensions: [".mp3", ".wav"],
+  maxMegabytes: 70,
+};
 /** "elevenlabs-music" is the pre-versioning alias for v2.5. */
 const ELEVENLABS_MUSIC_MODELS = [
   "elevenlabs-music-v2.5",
@@ -580,6 +598,59 @@ export function kling4EditTier(
   return KLING_4_CLI_TIERS.find((tier) => tier.editModel === model);
 }
 
+/**
+ * Kling 4.5 Preview: a prompt, or a --start-image with an optional --end-image,
+ * at 1080p or as a 480p draft that finalize-draft renders at 1080p. It is its
+ * own model, not a Kling 4.0 tier: it takes no references, elements, voices or
+ * --segment shots. Mirrors app/config/kling-45.ts.
+ */
+export const KLING_45_MODEL = "kling-4.5-preview";
+const KLING_45_ALIASES = [
+  "kling45",
+  "kling4.5",
+  "kling-4.5",
+  "kling-4-5",
+  "kling-v4.5",
+  "kling_4_5",
+];
+export const KLING_45_ASPECT_RATIOS = [
+  "16:9",
+  "9:16",
+  "1:1",
+  "4:3",
+  "3:4",
+  "21:9",
+];
+export const KLING_45_LIMITS = {
+  minSeconds: 3,
+  maxSeconds: 45,
+  /** A prompt may use its share of both counts, up to one in total. */
+  englishChars: 52_000,
+  otherChars: 22_000,
+} as const;
+
+/** True for Kling 4.5 Preview or one of its aliases. */
+export function isKling45CliModel(model: unknown): boolean {
+  return (
+    model === KLING_45_MODEL ||
+    (typeof model === "string" && KLING_45_ALIASES.includes(model))
+  );
+}
+
+/** Share of Kling 4.5's prompt budget a prompt uses. Over 1 is refused. */
+export function kling45PromptUsage(prompt: string): number {
+  let english = 0;
+  let other = 0;
+  // Iterating by code point counts an emoji once, as the server does.
+  for (const character of prompt) {
+    if (character.codePointAt(0)! < 0x80) english += 1;
+    else other += 1;
+  }
+  return (
+    english / KLING_45_LIMITS.englishChars + other / KLING_45_LIMITS.otherChars
+  );
+}
+
 /** Sand AI MAGI-2 on Atlas Cloud. Mirrors app/config/magi-2.ts. */
 export const MAGI_2_MODEL = "magi-2";
 const MAGI_2_ALIASES = ["magi2", "magi_2"];
@@ -669,6 +740,58 @@ export function happyWanCliModelId(model: unknown): string {
 }
 
 /**
+ * Muse Video 2 (Meta, on Fal): one model with five modes, picked by the inputs
+ * as on HappyWan: text, one --start-image, references, or --source-video with
+ * --video-task edit or --extend. Always 720p with sound. An edit keeps its
+ * source's length unless --duration sets one, and takes --ar. Mirrors
+ * app/config/muse-video-2.ts.
+ */
+export const MUSE_VIDEO_2_MODEL = "muse-video-2";
+const MUSE_VIDEO_2_ALIASES = ["muse-video", "musevideo2", "muse_video_2"];
+export const MUSE_VIDEO_2_ASPECT_RATIOS = [
+  "auto",
+  "21:9",
+  "16:9",
+  "4:3",
+  "1:1",
+  "3:4",
+  "9:16",
+];
+export const MUSE_VIDEO_2_LIMITS = {
+  minSeconds: 4,
+  maxSeconds: 30,
+  promptChars: 10_000,
+  /** Fal adds its own first-frame line to a --start-image prompt. */
+  framesPromptChars: 9_964,
+  images: 20,
+  videos: 5,
+  /** Reference clips beside an edit source. An extension takes none. */
+  editVideos: 4,
+  audios: 5,
+  /** Each input video. */
+  minClipSeconds: 4,
+  /** Every input video second together. An extension takes a longer source
+   *  and uses its last 30 s. */
+  maxInputVideoSeconds: 30,
+  /** Only bounds the --source-seconds flag; an extension has no length cap. */
+  maxExtendSourceSeconds: 3_600,
+} as const;
+
+/** How long an edit without --duration is: its source, to the nearest second. */
+export function museVideo2EditSeconds(sourceSeconds: number): number {
+  const { minSeconds, maxSeconds } = MUSE_VIDEO_2_LIMITS;
+  return Math.min(maxSeconds, Math.max(minSeconds, Math.round(sourceSeconds)));
+}
+
+/** True for Muse Video 2 or one of its aliases. */
+export function isMuseVideo2CliModel(model: unknown): boolean {
+  return (
+    model === MUSE_VIDEO_2_MODEL ||
+    (typeof model === "string" && MUSE_VIDEO_2_ALIASES.includes(model))
+  );
+}
+
+/**
  * FLUX 3.1 (Black Forest Labs, on Fal): text, one --start-image, or 1-8
  * references in total across --ref, --ref-video and --ref-audio. --quality
  * quality (default) or fast; flux-3.1-fast is the fast speed by name. Audio
@@ -727,6 +850,62 @@ export function normalizeFlux31CliResolution(value: unknown): string | null {
 }
 
 /**
+ * PixVerse V7 (on Fal): text, one --start-image, or references across --ref,
+ * --ref-video and --ref-audio with at least one image or video. One take of
+ * 3-60 s at 480p to 2K. Audio is optional and free; reference video seconds
+ * are billed. Mirrors app/config/pixverse-v7.ts.
+ */
+export const PIXVERSE_V7_MODEL = "pixverse-v7";
+const PIXVERSE_V7_ALIASES = [
+  "pixverse",
+  "pixverse7",
+  "pixversev7",
+  "pixverse_v7",
+  "pixverse-7",
+];
+export const PIXVERSE_V7_RESOLUTIONS = ["480p", "720p", "1080p", "2K"];
+export const PIXVERSE_V7_ASPECT_RATIOS = [
+  "auto",
+  "16:9",
+  "9:16",
+  "1:1",
+  "4:3",
+  "3:4",
+  "3:2",
+  "2:3",
+  "21:9",
+];
+export const PIXVERSE_V7_LIMITS = {
+  minSeconds: 3,
+  maxSeconds: 60,
+  promptChars: 20_000,
+  images: 30,
+  videos: 5,
+  audios: 5,
+  /** Each reference clip, and all of one kind together. */
+  minClipSeconds: 3,
+  maxCombinedVideoSeconds: 30,
+  maxSeed: 2_147_483_647,
+} as const;
+
+/** True for PixVerse V7 or one of its aliases. */
+export function isPixverseV7CliModel(model: unknown): boolean {
+  return (
+    model === PIXVERSE_V7_MODEL ||
+    (typeof model === "string" && PIXVERSE_V7_ALIASES.includes(model))
+  );
+}
+
+/** PixVerse V7 resolution label, accepting 2k and 1440p; null if invalid. */
+export function normalizePixverseV7CliResolution(
+  value: unknown,
+): string | null {
+  const raw = String(value).trim().toLowerCase();
+  if (raw === "2k" || raw === "1440p") return "2K";
+  return ["480p", "720p", "1080p"].includes(raw) ? raw : null;
+}
+
+/**
  * Widest combined reference-video window any model accepts, used only to parse
  * the flag before the model is known. `refVideoSecondsWindow` holds the real
  * per-model limits.
@@ -748,7 +927,10 @@ function refVideoSecondsWindow(model: string | undefined): number | null {
     case "seedance-2.5-flash":
     case "seedance-2.5":
     case MAGI_2_MODEL:
+    case PIXVERSE_V7_MODEL:
       return 30;
+    case MUSE_VIDEO_2_MODEL:
+      return MUSE_VIDEO_2_LIMITS.maxInputVideoSeconds;
     case "seedance-2":
     case "minimax-h3":
     case "minimax-h3-max":
@@ -858,73 +1040,40 @@ function optionalBooleanChoice(
   );
 }
 
-function estimateVideoModel(
-  opts: Record<string, any>,
-  duration: number | undefined,
-): string {
-  if (opts.model) return opts.model;
+/** Check a local Lyria 4 clip before uploading it. The server checks links. */
+function assertLyriaReferenceFile(source: string): void {
+  if (URI_SCHEME.test(source)) return;
+  if (!fs.existsSync(source))
+    throw new CliError(`Reference clip does not exist: ${source}`, EXIT.USAGE);
   if (
-    opts.previousInteractionId ||
-    opts.videoTask ||
-    opts.extend ||
-    (opts.refVideoDuration?.length ?? 0) > 0
-  ) {
-    return "gemini-omni-1.2-flash";
-  }
-  const referenceImageCount = Array.isArray(opts.ref) ? opts.ref.length : 0;
-  const referenceVideoCount = Array.isArray(opts.refVideo)
-    ? opts.refVideo.length
-    : 0;
-  const referenceAudioCount = Array.isArray(opts.refAudio)
-    ? opts.refAudio.length
-    : 0;
-  const wan3Task =
-    opts.autoDuration === true ||
-    opts.promptExpansion !== undefined ||
-    opts.thinking === true ||
-    Boolean(opts.fileUrl) ||
-    Boolean(opts.webUrl);
-  const h3MaxTask =
-    opts.promptExpansionMode !== undefined || opts.safetyChecker !== undefined;
-  if (h3MaxTask) return "minimax-h3-max";
-  if (wan3Task) return "wan-3.0";
-  // Anything past Seedance 2.0's ceilings (15s, 9 image / 3 video / 3 audio
-  // refs) needs 2.5, which reaches 30s and 30/10/10 references.
-  const seedance25Task =
-    (duration !== undefined && duration > 15) ||
-    referenceImageCount > 9 ||
-    referenceVideoCount > 3 ||
-    referenceAudioCount > 3;
-  if (seedance25Task) return "seedance-2.5";
-
-  const seedanceTask =
-    (duration !== undefined && duration > 15) ||
-    referenceVideoCount > 3 ||
-    referenceAudioCount > 0 ||
-    opts.quality === "mini" ||
-    opts.quality === "standard";
-  if (seedanceTask) return "seedance-2";
-
-  // Mirrors the server: a silent request alone stays on Gemini Omni (its audio
-  // is always on); Veo is only for its own fast/quality modes or a resolution
-  // Gemini cannot render.
-  const veoTask =
-    opts.quality === "fast" ||
-    opts.quality === "quality" ||
-    (typeof opts.resolution === "string" &&
-      !normalizeGeminiOmniResolutionOption(opts.resolution));
-  if (veoTask) {
-    return referenceVideoCount > 0 ? "seedance-2" : "google-veo3.1";
-  }
-  return "gemini-omni-1.2-flash";
+    !LYRIA_REFERENCE_AUDIO.extensions.includes(
+      path.extname(source).toLowerCase(),
+    )
+  )
+    throw new CliError(
+      "Lyria 4 --ref-audio must be an MP3 or WAV file.",
+      EXIT.USAGE,
+    );
+  if (
+    fs.statSync(source).size >
+    LYRIA_REFERENCE_AUDIO.maxMegabytes * 1024 * 1024
+  )
+    throw new CliError(
+      `Lyria 4 --ref-audio can be up to ${LYRIA_REFERENCE_AUDIO.maxMegabytes} MB.`,
+      EXIT.USAGE,
+    );
 }
 
 /**
- * The Lyria model a server runs when `generate_music` gets no model: Lyria 3.5
- * where the catalog lists it, otherwise the older Lyria 3 Clip default. Only
- * used to price an estimate, so a catalog failure falls back to Lyria 3.5.
+ * The Lyria model a server runs when `generate_music` gets no model: Lyria 4,
+ * or Lyria 3.5 with reference images or on a personal Fal key. An older server
+ * lists no Lyria 4 and runs Lyria 3.5, or Lyria 3 Clip before that. Only used
+ * to price an estimate, so a catalog failure assumes a current server.
  */
-async function serverDefaultMusicModel(ctx: CommandContext): Promise<string> {
+async function serverDefaultMusicModel(
+  ctx: CommandContext,
+  hasImages: boolean,
+): Promise<string> {
   try {
     const catalog: any = await ctx.client.callTool(
       "list_available_audio_models",
@@ -933,9 +1082,15 @@ async function serverDefaultMusicModel(ctx: CommandContext): Promise<string> {
     const ids: string[] = (catalog?.models ?? []).map((m: any) =>
       String(m?.id),
     );
-    return ids.includes("lyria-3.5") ? "lyria-3.5" : "lyria-3-clip-preview";
+    if (ids.includes(LYRIA_4_MODEL)) {
+      const falKey = (catalog?.byok?.providers ?? []).includes("fal");
+      return hasImages || falKey ? LYRIA_FALLBACK_MODEL : LYRIA_4_MODEL;
+    }
+    return ids.includes(LYRIA_FALLBACK_MODEL)
+      ? LYRIA_FALLBACK_MODEL
+      : "lyria-3-clip-preview";
   } catch {
-    return "lyria-3.5";
+    return hasImages ? LYRIA_FALLBACK_MODEL : LYRIA_4_MODEL;
   }
 }
 
@@ -1013,6 +1168,16 @@ export async function handleAsyncJob(
     return;
   }
 
+  // Whatever runs this command may stop it before the job is done, so the ID
+  // has to be out first. A terminal already shows it in the spinner.
+  if (!process.stderr.isTTY)
+    note(
+      ctx.out,
+      fmt.dim(
+        ctx.out,
+        `Job ${jobId} started. If this command stops early, pick the job up with: ${resumeWaitCommand([jobId], ctx.timeoutMs)}`,
+      ),
+    );
   const spin = spinner(ctx.out, `${options.label} (job ${jobId})…`);
   try {
     const result = await pollGeneration(ctx.client, jobId, {
@@ -1040,9 +1205,20 @@ export async function handleAsyncJob(
 
     let downloaded: DownloadedFile[] | undefined;
     if (options.download && result.outputUrls.length > 0) {
-      downloaded = await downloadOutputs(result.outputUrls, options.download, {
-        job_id: jobId,
-      });
+      try {
+        downloaded = await downloadOutputs(
+          result.outputUrls,
+          options.download,
+          { job_id: jobId },
+        );
+      } catch (error) {
+        throw withJobRecovery(
+          error,
+          [jobId],
+          `videodraft wait ${jobId} --download ${JSON.stringify(options.download)}`,
+          "The job is done. Save its files again with:",
+        );
+      }
     }
     const media = buildMediaDescriptors(
       result.outputUrls,
@@ -1052,6 +1228,11 @@ export async function handleAsyncJob(
       result.payload?.interaction_id ??
       submitted?.geminiOmniInteractionId ??
       submitted?.interaction_id;
+    // What the server decided at submit: the model it ran when none was named,
+    // sound that was not asked for, and a setting a provider key changed.
+    const notes: Record<string, string> = {};
+    for (const key of ["model_note", "audio_note", "key_note"])
+      if (submitted?.[key]) notes[key] = submitted[key];
     emit(
       ctx.out,
       {
@@ -1083,16 +1264,18 @@ export async function handleAsyncJob(
           : {}),
         downloaded_files: downloaded,
         output_media: media,
-        // Set when the selected provider key changed a setting, e.g. Quality.
-        ...(submitted?.key_note ? { key_note: submitted.key_note } : {}),
+        ...notes,
+        // The draft already had this final, so nothing was charged for it.
+        ...(submitted?.alreadyStarted ? { alreadyStarted: true } : {}),
       },
       (o) => {
         note(o, fmt.green(o, `Completed — job ${jobId}`));
-        if (submitted?.key_note) note(o, fmt.dim(o, submitted.key_note));
+        for (const text of Object.values(notes)) note(o, fmt.dim(o, text));
         if (result.payload?.draft?.canFinalize)
           note(
             o,
-            `Render final with videodraft finalize-draft ${jobId} --resolution 1080p`,
+            klingFinalHint(result.payload.draft, jobId) ??
+              `Render final with videodraft finalize-draft ${jobId} --resolution 1080p`,
           );
         if (interactionId && result.payload?.continuation_available !== false) {
           note(
@@ -1161,6 +1344,10 @@ export function parseImageColor(value: string): {
   };
 }
 
+/** Still formats an image model can return. The server refuses webp on every
+ *  model but Muse Image 2, before anything is charged. */
+export const IMAGE_OUTPUT_FORMATS = ["png", "jpeg", "webp"];
+
 export function registerGenerateCommands(program: Command): void {
   const generate = program
     .command("generate")
@@ -1177,7 +1364,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ar <ratio>",
-      'aspect ratio, e.g. "16:9" (Nano Banana 3 also "4:1", "1:4", "8:1", "1:8"; FLUX 3 also "auto")',
+      'aspect ratio, e.g. "16:9" (Nano Banana 3 also "4:1", "1:4", "8:1", "1:8"; FLUX 3 also "auto"; Muse Image 2 "auto" or any ratio from 1:4 to 4:1)',
     )
     .option(
       "--resolution <res>",
@@ -1187,7 +1374,10 @@ export function registerGenerateCommands(program: Command): void {
       "--background <mode>",
       "Nano Banana 3 and Seedream 5.5: auto, opaque or transparent. Ideogram 4.6 generation and regular edits: opaque or transparent.",
     )
-    .option("--format <format>", "Seedream 5.5 output: png (default) or jpeg")
+    .option(
+      "--format <format>",
+      "output format. Seedream 5.5: png (default) or jpeg. Muse Image 2: jpeg (default), png or webp",
+    )
     .option(
       "--quality <tier>",
       "Ideogram 4.6: very_low (up to 2K), low, medium (default), high. GPT Image 2.6: auto (default), low, medium, high, xhigh, max",
@@ -1235,7 +1425,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--num <n>",
-      "variations in one call (Ideogram 4.6: 1-8, Seedream 5.5: 1-6, GPT Image 2.6 and FLUX 3: 1-4)",
+      "variations in one call (Muse Image 2: 1-10, Ideogram 4.6: 1-8, Seedream 5.5: 1-6, GPT Image 2.6 and FLUX 3: 1-4)",
     )
     .option("--seed <n>", "seed (supported models only, e.g. Ideogram 4.6)")
     .option(
@@ -1274,7 +1464,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--image-width <px>",
-      "Ideogram 4.6 or Seedream 5.5 custom width (with --image-height)",
+      "Ideogram 4.6, Seedream 5.5 or Muse Image 2 custom width (with --image-height)",
     )
     .option("--image-height <px>", "custom height, with --image-width")
     .option(
@@ -1311,8 +1501,11 @@ export function registerGenerateCommands(program: Command): void {
           "--format cannot be combined with GIF options.",
           EXIT.USAGE,
         );
-      if (opts.format && !["png", "jpeg"].includes(opts.format))
-        throw new CliError("--format must be png or jpeg.", EXIT.USAGE);
+      if (opts.format && !IMAGE_OUTPUT_FORMATS.includes(opts.format))
+        throw new CliError(
+          "--format must be png, jpeg or webp (webp on Muse Image 2 only).",
+          EXIT.USAGE,
+        );
       const imageOptions = {
         context_window: opts.contextWindow,
         context_window_box: parseContextWindowBox(opts.contextWindowBox),
@@ -1408,7 +1601,8 @@ export function registerGenerateCommands(program: Command): void {
         model: opts.model ?? "default",
         wait: opts.wait !== false,
       });
-      const submitted = await ctx.client.callTool(
+      const submitted = await callPaidTool(
+        ctx.client,
         "generate_image",
         compact({
           ...imageOptions,
@@ -1459,7 +1653,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--draft",
-      "create a finalizable 480p preview with standard Seedance 2.5",
+      "make a 480p draft that finalize-draft renders as a final: Seedance 2.5 when --model is omitted, or --model kling-4.5-preview (finish it within about an hour)",
     )
     .option(
       "--idempotency-key <key>",
@@ -1467,7 +1661,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--resolution <res>",
-      'e.g. "360p", "720p", "1080p", "2K", "4K" (FLUX 3.1: 720p, 1080p, 1440p or 2160p/4k)',
+      'e.g. "360p", "720p", "1080p", "2K", "4K" (Kling 4.5 Preview: 480p, which is a draft, or 1080p; FLUX 3.1: 720p, 1080p, 1440p or 2160p/4k; PixVerse V7: 480p, 720p, 1080p or 2K; Muse Video 2: 720p only)',
     )
     .option(
       "--quality <tier>",
@@ -1480,19 +1674,22 @@ export function registerGenerateCommands(program: Command): void {
     .addOption(new Option("--allow-real-people").hideHelp())
     .addOption(new Option("--no-allow-real-people").hideHelp())
     .option("--start-image <url|file>", "start frame (image-to-video)")
-    .option("--end-image <url|file>", "end frame (supported models only)")
+    .option(
+      "--end-image <url|file>",
+      "end frame (supported models only; works without --start-image on HappyWan)",
+    )
     .option("--ref <url|file>", "reference image (repeatable)", collect, [])
     .option(
       "--source-video <url|file>",
-      "source video to edit or extend (local file uploaded). Gemini Omni 1.2 Flash: edit 3-15s or extend 1-30s, and --ref-video cannot accompany it. HappyWan: a 2-45s source with --video-task edit or --extend, plus any --ref, --ref-video (up to 9) and --ref-audio",
+      "source video to edit or extend (local file uploaded). Gemini Omni 1.2 Flash: edit 3-15s or extend 1-30s, and --ref-video cannot accompany it. HappyWan: a 2-45s source with --video-task edit or --extend, plus any --ref, --ref-video (up to 9) and --ref-audio. Muse Video 2: a 4-30s source with --video-task edit (which keeps its length unless --duration is set), or any longer one with --extend (it uses the last 30s), plus --ref, --ref-audio and, for an edit, up to 4 --ref-video",
     )
     .option(
       "--source-seconds <seconds>",
-      "HappyWan --estimate: length of --source-video. It is billed as input, and an edit's output follows it",
+      "HappyWan or Muse Video 2 --estimate: length of --source-video. It is billed as input (up to 30s on Muse Video 2), and an edit's output follows it (on Muse Video 2, unless --duration is set)",
     )
     .option(
       "--ref-video <url|file>",
-      "creative reference video (repeatable; Gemini Omni 1.2 Flash accepts up to 3 of <=15s each; one ref with no --source-video remains a legacy source edit; HappyWan accepts up to 10, or 9 beside --source-video; FLUX 3.1 shares 8 references across --ref, --ref-video and --ref-audio; local files uploaded)",
+      "creative reference video (repeatable; Gemini Omni 1.2 Flash accepts up to 3 of <=15s each; one ref with no --source-video remains a legacy source edit; HappyWan accepts up to 10, or 9 beside --source-video; FLUX 3.1 shares 8 references across --ref, --ref-video and --ref-audio; PixVerse V7 accepts up to 5, 30s combined; Muse Video 2 accepts up to 5, or 4 beside an edit source, 30s combined; local files uploaded)",
       collect,
       [],
     )
@@ -1504,7 +1701,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-audio <url|file>",
-      "reference audio (repeatable; Wan 3.0, HappyWan, MiniMax H3, MiniMax H3 Max, Seedance 2, Seedance 2.5, MAGI-2, or FLUX 3.1; local files uploaded)",
+      "reference audio (repeatable; Wan 3.0, HappyWan, MiniMax H3, MiniMax H3 Max, Seedance 2, Seedance 2.5, MAGI-2, FLUX 3.1, PixVerse V7, or Muse Video 2; local files uploaded)",
       collect,
       [],
     )
@@ -1522,7 +1719,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-video-seconds <seconds>",
-      "combined reference-video duration for an exact --estimate (Seedance 2.x, Kling 4.0, Kling 4.0 Flash and HappyWan bill input seconds, MiniMax H3 Max bills them as reference tokens; MiniMax H3 and Wan 3.0 do not). Max 45s on HappyWan (with --source-seconds), 30s on Seedance 2.5 and Kling 4.0, 20s on Kling 4.0 Flash, 15s elsewhere",
+      "combined reference-video duration for an exact --estimate (Seedance 2.x, Kling 4.0, Kling 4.0 Flash, HappyWan, Muse Video 2 and PixVerse V7 bill input seconds, MiniMax H3 Max bills them as reference tokens; MiniMax H3 and Wan 3.0 do not). Max 45s on HappyWan (with --source-seconds), 30s on Seedance 2.5, Kling 4.0, PixVerse V7 and Muse Video 2 (with an edit's --source-seconds), 20s on Kling 4.0 Flash, 15s elsewhere",
     )
     .option(
       "--ref-audio-seconds <seconds>",
@@ -1547,7 +1744,7 @@ export function registerGenerateCommands(program: Command): void {
     .option("--cfg-scale <n>", "Kling 3.0/2.5 Pro prompt adherence (0-1)")
     .option(
       "--negative <text>",
-      "negative prompt (Kling/Luma; not Wan 3.0 or HappyWan)",
+      "what to avoid: kling-3.0, kling-2.6-pro, kling-2.5-pro or wan27 only. Elsewhere, Kling 4.5 and 4.0 included, say it in the prompt",
     )
     .option(
       "--camera-fixed",
@@ -1583,11 +1780,11 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--video-task <task>",
-      "Gemini Omni 1.2 Flash mode: generate, edit, or extend. HappyWan: edit or extend, with --source-video",
+      "Gemini Omni 1.2 Flash mode: generate, edit, or extend. HappyWan and Muse Video 2: edit or extend, with --source-video",
     )
     .option(
       "--extend",
-      "shorthand for --video-task extend. Gemini Omni 1.2 Flash: append an explicit 3-10s to a 1-30s uploaded source or prior interaction, up to 40s total. HappyWan: continue --source-video by --duration seconds (2-45 or --auto-duration); returns only the new segment",
+      "shorthand for --video-task extend. Gemini Omni 1.2 Flash: append an explicit 3-10s to a 1-30s uploaded source or prior interaction, up to 40s total. HappyWan: continue --source-video by --duration seconds (2-45 or --auto-duration); returns only the new segment. Muse Video 2: the same, 4-30 seconds",
     )
     .option("--seed <n>", "seed")
     .option("--project <id>", "attach to a project")
@@ -1607,7 +1804,14 @@ export function registerGenerateCommands(program: Command): void {
     .action(async function (this: Command, promptWords: string[] = []) {
       const ctx = buildContext(this);
       const opts = this.opts<any>();
-      if (opts.idempotencyKey && !opts.draft && !isMagi2CliModel(opts.model))
+      const isKling45Request = isKling45CliModel(opts.model);
+      if (isKling45Request) opts.model = KLING_45_MODEL;
+      if (
+        opts.idempotencyKey &&
+        !opts.draft &&
+        !isMagi2CliModel(opts.model) &&
+        !isKling45Request
+      )
         throw new CliError(
           "--idempotency-key applies only with --draft or --model magi-2.",
           EXIT.USAGE,
@@ -1623,6 +1827,20 @@ export function registerGenerateCommands(program: Command): void {
           "MAGI-2 --idempotency-key must be a UUID.",
           EXIT.USAGE,
         );
+      if (opts.draft && isKling45Request) {
+        // Every 480p Kling 4.5 clip is a draft, so the flag only picks 480p.
+        // It is not sent: the Seedance server check below is for that field.
+        if (
+          opts.resolution &&
+          String(opts.resolution).trim().toLowerCase() !== "480p"
+        )
+          throw new CliError(
+            "Kling 4.5 Preview drafts are 480p. Remove --resolution, or remove --draft to render at 1080p.",
+            EXIT.USAGE,
+          );
+        opts.resolution = "480p";
+        opts.draft = undefined;
+      }
       if (opts.draft) {
         if (
           opts.model &&
@@ -1634,7 +1852,7 @@ export function registerGenerateCommands(program: Command): void {
           ].includes(opts.model)
         )
           throw new CliError(
-            "--draft requires standard Seedance 2.5.",
+            "--draft requires standard Seedance 2.5 or --model kling-4.5-preview.",
             EXIT.USAGE,
           );
         if (opts.resolution && opts.resolution !== "480p")
@@ -1710,14 +1928,23 @@ export function registerGenerateCommands(program: Command): void {
         0,
         15,
       );
-      // HappyWan bills its source video as input, and an edit's output
-      // follows it, so an exact estimate needs the source length.
-      const sourceSeconds = optionalRangedNumber(
-        opts.sourceSeconds,
-        "--source-seconds",
-        HAPPY_WAN_LIMITS.minSeconds,
-        HAPPY_WAN_LIMITS.maxSeconds,
-      );
+      // HappyWan and Muse Video 2 bill their source video as input, and an
+      // edit's output follows it (on Muse Video 2, unless --duration is set),
+      // so an exact estimate needs the source length. Muse Video 2 extends a
+      // source of any length.
+      const sourceSeconds = isMuseVideo2CliModel(opts.model)
+        ? optionalRangedNumber(
+            opts.sourceSeconds,
+            "--source-seconds",
+            MUSE_VIDEO_2_LIMITS.minClipSeconds,
+            MUSE_VIDEO_2_LIMITS.maxExtendSourceSeconds,
+          )
+        : optionalRangedNumber(
+            opts.sourceSeconds,
+            "--source-seconds",
+            HAPPY_WAN_LIMITS.minSeconds,
+            HAPPY_WAN_LIMITS.maxSeconds,
+          );
       if (
         [
           "gemini-omni-1.1-flash",
@@ -1777,6 +2004,20 @@ export function registerGenerateCommands(program: Command): void {
         )
       )
         opts.model = "seedance-2.5-flash";
+      // Gemini extends a source by up to 10 s, with two images and no other
+      // clips. HappyWan is the next model that extends.
+      if (
+        !opts.model &&
+        opts.sourceVideo &&
+        (opts.extend || /^\s*extend\s*$/i.test(opts.videoTask ?? "")) &&
+        !opts.previousInteractionId &&
+        referenceVideoDurations.length === 0 &&
+        ((duration ?? 0) > 10 ||
+          (opts.ref?.length ?? 0) > 2 ||
+          (opts.refVideo?.length ?? 0) > 0 ||
+          (opts.refAudio?.length ?? 0) > 0)
+      )
+        opts.model = HAPPY_WAN_MODEL;
       if (isHappyWanCliModel(opts.model))
         opts.model = happyWanCliModelId(opts.model);
       if (isFlux31CliModel(opts.model)) {
@@ -1866,9 +2107,223 @@ export function registerGenerateCommands(program: Command): void {
             EXIT.USAGE,
           );
       }
-      if (sourceSeconds !== undefined && !isHappyWanCliModel(opts.model))
+      if (isKling45Request) {
+        const unsupported = [
+          (opts.ref?.length ?? 0) > 0 ? "--ref" : null,
+          (opts.refVideo?.length ?? 0) > 0 ? "--ref-video" : null,
+          (opts.refAudio?.length ?? 0) > 0 ? "--ref-audio" : null,
+          (opts.element?.length ?? 0) > 0 ? "--element" : null,
+          (opts.voiceId?.length ?? 0) > 0 ? "--voice-id" : null,
+          (opts.segment?.length ?? 0) > 0 ? "--segment" : null,
+          (opts.keyframe?.length ?? 0) > 0 ? "--keyframe" : null,
+          opts.autoDuration ? "--auto-duration" : null,
+          opts.seed !== undefined ? "--seed" : null,
+          opts.negative !== undefined ? "--negative" : null,
+          opts.quality !== undefined ? "--quality" : null,
+          opts.audio === false ? "--no-audio" : null,
+          opts.cameraFixed ? "--camera-fixed" : null,
+          opts.idempotencyKey !== undefined ? "--idempotency-key" : null,
+        ].filter((flag): flag is string => flag !== null);
+        if (unsupported.length > 0)
+          throw new CliError(
+            `Kling 4.5 Preview does not support ${unsupported.join(", ")}. It takes a prompt, or --start-image with an optional --end-image, and its audio is always on. Use --model kling-3.0 or kling-o3 for elements, voices, --segment shots or silent clips, and seedance-2.5 for references.`,
+            EXIT.USAGE,
+          );
+        if (opts.endImage && !opts.startImage)
+          throw new CliError(
+            "Kling 4.5 Preview --end-image requires --start-image. Add one, or remove --end-image.",
+            EXIT.USAGE,
+          );
+        if (
+          duration !== undefined &&
+          (!Number.isInteger(duration) ||
+            duration < KLING_45_LIMITS.minSeconds ||
+            duration > KLING_45_LIMITS.maxSeconds)
+        )
+          throw new CliError(
+            "Kling 4.5 Preview --duration must be a whole second from 3 to 45.",
+            EXIT.USAGE,
+          );
+        if (opts.resolution !== undefined) {
+          const resolution = String(opts.resolution).trim().toLowerCase();
+          if (!["480p", "1080p"].includes(resolution))
+            throw new CliError(
+              "Kling 4.5 Preview --resolution must be 480p (a draft) or 1080p.",
+              EXIT.USAGE,
+            );
+          opts.resolution = resolution;
+        }
+        if (opts.startImage && opts.ar)
+          throw new CliError(
+            "Kling 4.5 Preview follows the shape of the start image; remove --ar.",
+            EXIT.USAGE,
+          );
+        if (opts.ar && !KLING_45_ASPECT_RATIOS.includes(String(opts.ar)))
+          throw new CliError(
+            `Kling 4.5 Preview --ar must be one of ${KLING_45_ASPECT_RATIOS.join(", ")}.`,
+            EXIT.USAGE,
+          );
+        if (kling45PromptUsage(prompt) > 1)
+          throw new CliError(
+            "The prompt is too long for Kling 4.5 Preview. It accepts up to 52,000 English characters or 22,000 characters in other languages.",
+            EXIT.USAGE,
+          );
+      }
+      if (isPixverseV7CliModel(opts.model)) {
+        opts.model = PIXVERSE_V7_MODEL;
+        const unsupported = [
+          opts.endImage ? "--end-image" : null,
+          (opts.keyframe?.length ?? 0) > 0 ? "--keyframe" : null,
+          opts.sourceVideo ? "--source-video" : null,
+          opts.videoTask || opts.extend ? "--video-task/--extend" : null,
+          opts.previousInteractionId ? "--previous-interaction-id" : null,
+          (opts.segment?.length ?? 0) > 0 ? "--segment" : null,
+          (opts.element?.length ?? 0) > 0 ? "--element" : null,
+          (opts.voiceId?.length ?? 0) > 0 ? "--voice-id" : null,
+          opts.autoDuration ? "--auto-duration" : null,
+          opts.quality !== undefined ? "--quality" : null,
+          opts.negative !== undefined ? "--negative" : null,
+          opts.cameraFixed ? "--camera-fixed" : null,
+          opts.reasoningLevel !== undefined ? "--reasoning-level" : null,
+        ].filter((flag): flag is string => flag !== null);
+        if (unsupported.length > 0)
+          throw new CliError(
+            `PixVerse V7 does not support ${unsupported.join(", ")}. It takes a prompt, one --start-image, or references (--ref, --ref-video, --ref-audio).`,
+            EXIT.USAGE,
+          );
+        if (!prompt && !opts.startImage)
+          throw new CliError(
+            "PixVerse V7 needs a prompt unless --start-image is set.",
+            EXIT.USAGE,
+          );
+        if (prompt.length > PIXVERSE_V7_LIMITS.promptChars)
+          throw new CliError(
+            `PixVerse V7 prompts must be ${PIXVERSE_V7_LIMITS.promptChars} characters or fewer.`,
+            EXIT.USAGE,
+          );
+        if (
+          duration !== undefined &&
+          (!Number.isInteger(duration) ||
+            duration < PIXVERSE_V7_LIMITS.minSeconds ||
+            duration > PIXVERSE_V7_LIMITS.maxSeconds)
+        )
+          throw new CliError(
+            "PixVerse V7 --duration must be a whole second from 3 to 60.",
+            EXIT.USAGE,
+          );
+        if (
+          seed !== undefined &&
+          (seed < 0 || seed > PIXVERSE_V7_LIMITS.maxSeed)
+        )
+          throw new CliError(
+            `PixVerse V7 --seed must be a whole number from 0 to ${PIXVERSE_V7_LIMITS.maxSeed}.`,
+            EXIT.USAGE,
+          );
+        if (opts.resolution !== undefined) {
+          const resolution = normalizePixverseV7CliResolution(opts.resolution);
+          if (!resolution)
+            throw new CliError(
+              "PixVerse V7 --resolution must be 480p, 720p, 1080p or 2K.",
+              EXIT.USAGE,
+            );
+          opts.resolution = resolution;
+        }
+        const images = opts.ref?.length ?? 0,
+          videos = opts.refVideo?.length ?? 0,
+          audios = opts.refAudio?.length ?? 0;
+        if (
+          images > PIXVERSE_V7_LIMITS.images ||
+          videos > PIXVERSE_V7_LIMITS.videos ||
+          audios > PIXVERSE_V7_LIMITS.audios
+        )
+          throw new CliError(
+            "PixVerse V7 accepts at most 30 --ref images, 5 --ref-video clips and 5 --ref-audio clips.",
+            EXIT.USAGE,
+          );
+        if (opts.startImage && images + videos + audios > 0)
+          throw new CliError(
+            "PixVerse V7 cannot combine --start-image with references. Pass the image as the first --ref and cite it as @Image1.",
+            EXIT.USAGE,
+          );
+        if (audios > 0 && images + videos === 0)
+          throw new CliError(
+            "PixVerse V7 --ref-audio needs at least one --ref image or --ref-video.",
+            EXIT.USAGE,
+          );
+        if (opts.startImage && opts.ar)
+          throw new CliError(
+            "PixVerse V7 follows the start image's shape; remove --ar with --start-image.",
+            EXIT.USAGE,
+          );
+        if (opts.ar !== undefined) {
+          const ratio = String(opts.ar).trim().toLowerCase();
+          const normalizedRatio = ratio === "adaptive" ? "auto" : ratio;
+          if (!PIXVERSE_V7_ASPECT_RATIOS.includes(normalizedRatio))
+            throw new CliError(
+              `PixVerse V7 --ar must be one of ${PIXVERSE_V7_ASPECT_RATIOS.join(", ")}.`,
+              EXIT.USAGE,
+            );
+          opts.ar = normalizedRatio;
+        }
+      }
+      if (isMuseVideo2CliModel(opts.model)) {
+        opts.model = MUSE_VIDEO_2_MODEL;
+        // What no mode takes. The checks for one mode wait for --video-task.
+        const unsupported = [
+          opts.endImage ? "--end-image" : null,
+          (opts.keyframe?.length ?? 0) > 0 ? "--keyframe" : null,
+          (opts.segment?.length ?? 0) > 0 ? "--segment" : null,
+          (opts.element?.length ?? 0) > 0 ? "--element" : null,
+          (opts.voiceId?.length ?? 0) > 0 ? "--voice-id" : null,
+          opts.autoDuration ? "--auto-duration" : null,
+          opts.quality !== undefined ? "--quality" : null,
+          opts.seed !== undefined ? "--seed" : null,
+          opts.negative !== undefined ? "--negative" : null,
+          opts.audio === false ? "--no-audio" : null,
+          opts.cameraFixed ? "--camera-fixed" : null,
+          opts.reasoningLevel !== undefined ? "--reasoning-level" : null,
+        ].filter((flag): flag is string => flag !== null);
+        if (unsupported.length > 0)
+          throw new CliError(
+            `Muse Video 2 does not support ${unsupported.join(", ")}. It takes a prompt, one --start-image, references (--ref, --ref-video, --ref-audio), or a --source-video to edit or extend, always with sound. For a closing frame, pass the image as --ref and write "End on @Image1".`,
+            EXIT.USAGE,
+          );
+        if (
+          duration !== undefined &&
+          (!Number.isInteger(duration) ||
+            duration < MUSE_VIDEO_2_LIMITS.minSeconds ||
+            duration > MUSE_VIDEO_2_LIMITS.maxSeconds)
+        )
+          throw new CliError(
+            "Muse Video 2 --duration must be a whole second from 4 to 30.",
+            EXIT.USAGE,
+          );
+        if (opts.resolution !== undefined) {
+          if (String(opts.resolution).trim().toLowerCase() !== "720p")
+            throw new CliError(
+              "Muse Video 2 renders 720p only. Remove --resolution.",
+              EXIT.USAGE,
+            );
+          opts.resolution = "720p";
+        }
+        if (opts.ar !== undefined) {
+          const ratio = String(opts.ar).trim().toLowerCase();
+          const normalizedRatio = ratio === "adaptive" ? "auto" : ratio;
+          if (!MUSE_VIDEO_2_ASPECT_RATIOS.includes(normalizedRatio))
+            throw new CliError(
+              `Muse Video 2 --ar must be one of ${MUSE_VIDEO_2_ASPECT_RATIOS.join(", ")}.`,
+              EXIT.USAGE,
+            );
+          opts.ar = normalizedRatio;
+        }
+      }
+      if (
+        sourceSeconds !== undefined &&
+        !isHappyWanCliModel(opts.model) &&
+        !isMuseVideo2CliModel(opts.model)
+      )
         throw new CliError(
-          "--source-seconds prices a HappyWan source; it applies only with --model happy-wan or happy-wan-prime.",
+          "--source-seconds prices a source video that is billed as input; it applies only with --model happy-wan, happy-wan-prime or muse-video-2.",
           EXIT.USAGE,
         );
       if (isMagi2CliModel(opts.model)) {
@@ -2171,11 +2626,12 @@ export function registerGenerateCommands(program: Command): void {
         !opts.model &&
         (segmentDuration > 15 ||
           (rawElements.length > 0 &&
-            ((opts.refVideo?.length ?? 0) > 0 ||
+            ((duration ?? 0) > 15 ||
+              (opts.refVideo?.length ?? 0) > 0 ||
               rawElements.filter((element) => element.video_url).length > 1)))
       ) {
-        // Only Kling 4.0 takes shots past 15 s, or elements beside reference
-        // videos or several video elements.
+        // Only Kling 4.0 takes elements or shots past 15 s, or elements beside
+        // reference videos or several video elements.
         opts.model = "kling-4.0";
       } else if (!opts.model && rawElements.length > 0) {
         opts.model = opts.startImage ? "kling-3.0" : "kling-o3";
@@ -2244,19 +2700,22 @@ export function registerGenerateCommands(program: Command): void {
         }
         geminiVideoTask = geminiVideoTask || "edit";
       }
-      // HappyWan takes a source video too, with --video-task edit or
-      // --extend; continuations and measured reference durations stay Gemini's.
+      // HappyWan and Muse Video 2 take a source video too, with --video-task
+      // edit or --extend; continuations and measured reference durations stay
+      // Gemini's.
+      const takesSourceVideo =
+        isHappyWanCliModel(opts.model) || isMuseVideo2CliModel(opts.model);
       if (
         hasGeminiOmniOnlyControls &&
         opts.model !== "gemini-omni-1.2-flash" &&
-        (!isHappyWanCliModel(opts.model) ||
+        (!takesSourceVideo ||
           Boolean(opts.previousInteractionId) ||
           referenceVideoDurations.length > 0)
       ) {
         throw new CliError(
-          isHappyWanCliModel(opts.model)
+          takesSourceVideo
             ? `${opts.model} takes no --previous-interaction-id or --ref-video-duration. Pass the earlier clip as --source-video with --video-task edit or --extend.`
-            : "--source-video, --previous-interaction-id, --video-task, --extend, and --ref-video-duration are supported only by --model gemini-omni-1.2-flash (happy-wan and happy-wan-prime also take --source-video, --video-task and --extend).",
+            : "--source-video, --previous-interaction-id, --video-task, --extend, and --ref-video-duration are supported only by --model gemini-omni-1.2-flash (happy-wan, happy-wan-prime and muse-video-2 also take --source-video, --video-task and --extend).",
           EXIT.USAGE,
         );
       }
@@ -3081,8 +3540,76 @@ export function registerGenerateCommands(program: Command): void {
         }
       }
 
+      if (isMuseVideo2CliModel(opts.model)) {
+        // The inputs pick text, a start image, references, or a --source-video
+        // to edit or extend. Refuse what that mode can't take.
+        const videoCount = opts.refVideo?.length ?? 0;
+        const referenceCount =
+          (opts.ref?.length ?? 0) + videoCount + (opts.refAudio?.length ?? 0);
+        if (!prompt)
+          throw new CliError(
+            "Muse Video 2 needs a prompt in every mode.",
+            EXIT.USAGE,
+          );
+        const promptLimit = opts.startImage
+          ? MUSE_VIDEO_2_LIMITS.framesPromptChars
+          : MUSE_VIDEO_2_LIMITS.promptChars;
+        if (prompt.length > promptLimit)
+          throw new CliError(
+            `Muse Video 2 prompts must be ${promptLimit} characters or fewer${opts.startImage ? " with --start-image" : ""}.`,
+            EXIT.USAGE,
+          );
+        if (
+          (opts.ref?.length ?? 0) > MUSE_VIDEO_2_LIMITS.images ||
+          videoCount > MUSE_VIDEO_2_LIMITS.videos ||
+          (opts.refAudio?.length ?? 0) > MUSE_VIDEO_2_LIMITS.audios
+        )
+          throw new CliError(
+            `Muse Video 2 accepts up to ${MUSE_VIDEO_2_LIMITS.images} --ref images, ${MUSE_VIDEO_2_LIMITS.videos} --ref-video clips and ${MUSE_VIDEO_2_LIMITS.audios} --ref-audio clips.`,
+            EXIT.USAGE,
+          );
+        if (opts.startImage && (opts.sourceVideo || referenceCount > 0))
+          throw new CliError(
+            'Muse Video 2 cannot combine --start-image with references or --source-video. Pass the image as --ref and write "Open on @Image1".',
+            EXIT.USAGE,
+          );
+        if (opts.sourceVideo) {
+          if (geminiVideoTask !== "edit" && geminiVideoTask !== "extend")
+            throw new CliError(
+              "Muse Video 2 --source-video needs --video-task edit (change it) or --extend (continue it; returns only the new clip).",
+              EXIT.USAGE,
+            );
+          if (geminiVideoTask === "extend" && videoCount > 0)
+            throw new CliError(
+              "Muse Video 2 extends one video. Remove --ref-video; --ref and --ref-audio are fine.",
+              EXIT.USAGE,
+            );
+          if (
+            geminiVideoTask === "edit" &&
+            videoCount > MUSE_VIDEO_2_LIMITS.editVideos
+          )
+            throw new CliError(
+              `Muse Video 2 accepts at most ${MUSE_VIDEO_2_LIMITS.editVideos} --ref-video clips beside the video to edit.`,
+              EXIT.USAGE,
+            );
+        } else {
+          if (geminiVideoTask === "edit" || geminiVideoTask === "extend")
+            throw new CliError(
+              `Muse Video 2 --video-task ${geminiVideoTask} needs --source-video.`,
+              EXIT.USAGE,
+            );
+          if (sourceSeconds !== undefined)
+            throw new CliError(
+              "--source-seconds needs --source-video.",
+              EXIT.USAGE,
+            );
+        }
+      }
+
       if (opts.estimate) {
-        const estimateModel = estimateVideoModel(opts, duration);
+        const { model: estimateModel, quality: estimateQuality } = opts.model
+          ? { model: String(opts.model), quality: opts.quality }
+          : defaultVideoModel(opts, duration, Boolean(prompt));
         const refVideoWindow = refVideoSecondsWindow(estimateModel);
         if (
           refVideoSeconds !== undefined &&
@@ -3133,6 +3660,11 @@ export function registerGenerateCommands(program: Command): void {
           ? (Array.isArray(opts.refVideo) ? opts.refVideo.length : 0) +
             rawElements.filter((element) => element.video_url).length
           : 0;
+        // PixVerse V7 bills its reference videos too, each at least 3 s.
+        const pixverseVideoClips =
+          estimateModel === PIXVERSE_V7_MODEL && hasRefVideos
+            ? opts.refVideo.length
+            : 0;
         const draftReferenceUpperBound =
           opts.draft && hasRefVideos && !refVideoSeconds;
         const estimateReferenceVideoDuration =
@@ -3142,14 +3674,21 @@ export function registerGenerateCommands(program: Command): void {
               : 0
             : kling4VideoClips > 0
               ? (refVideoSeconds ?? kling4VideoClips * 3)
-              : refVideoWindow !== null && hasRefVideos
-                ? draftReferenceUpperBound
-                  ? refVideoWindow
-                  : refVideoSeconds
-                : undefined;
+              : pixverseVideoClips > 0
+                ? (refVideoSeconds ??
+                  pixverseVideoClips * PIXVERSE_V7_LIMITS.minClipSeconds)
+                : refVideoWindow !== null && hasRefVideos
+                  ? draftReferenceUpperBound
+                    ? refVideoWindow
+                    : refVideoSeconds
+                  : undefined;
         const kling4LowerBoundReason =
           kling4VideoClips > 0 && refVideoSeconds === undefined
             ? `${estimateModel} bills reference and element videos by their length. This quote assumes 3 s each; pass --ref-video-seconds for an exact quote.`
+            : undefined;
+        const pixverseLowerBoundReason =
+          pixverseVideoClips > 0 && refVideoSeconds === undefined
+            ? `${estimateModel} bills reference videos by their length. This quote assumes 3 s each; pass --ref-video-seconds for an exact quote.`
             : undefined;
         // HappyWan bills every input video second (reference clips plus the
         // source) at the output rate (Prime at its lower input rate), and an
@@ -3180,6 +3719,52 @@ export function registerGenerateCommands(program: Command): void {
         const happyWanLowerBoundReason =
           happyWanMissingFlags.length > 0
             ? `${estimateModel} bills every input video second${isHappyWanPrimeCliModel(estimateModel) ? "" : " at the output rate"}${happyWanEdit ? ", and an edit's output follows its source" : ""}. Pass ${happyWanMissingFlags.join(" and ")} for an exact quote.`
+            : undefined;
+        // Muse Video 2 bills every input video second, up to 30. An edit and
+        // its reference clips share those 30; an extension takes any source
+        // and uses its last 30. A clip without a length counts as 4 s, the
+        // shortest the model takes.
+        const museEstimate = isMuseVideo2CliModel(estimateModel);
+        const museInputVideoSeconds = museEstimate
+          ? (opts.sourceVideo
+              ? (sourceSeconds ?? MUSE_VIDEO_2_LIMITS.minClipSeconds)
+              : 0) +
+            (hasRefVideos
+              ? (refVideoSeconds ??
+                opts.refVideo.length * MUSE_VIDEO_2_LIMITS.minClipSeconds)
+              : 0)
+          : 0;
+        if (
+          museInputVideoSeconds > MUSE_VIDEO_2_LIMITS.maxInputVideoSeconds &&
+          geminiVideoTask !== "extend"
+        )
+          throw new CliError(
+            `Muse Video 2 takes at most ${MUSE_VIDEO_2_LIMITS.maxInputVideoSeconds}s of input video in total${opts.sourceVideo ? " (--source-seconds plus --ref-video-seconds)" : ""}.`,
+            EXIT.USAGE,
+          );
+        const museMissingFlags = museEstimate
+          ? [
+              opts.sourceVideo && sourceSeconds === undefined
+                ? "--source-seconds"
+                : null,
+              hasRefVideos && refVideoSeconds === undefined
+                ? "--ref-video-seconds"
+                : null,
+            ].filter((flag): flag is string => flag !== null)
+          : [];
+        // An edit without --duration is as long as its source.
+        const museEditSeconds =
+          museEstimate &&
+          opts.sourceVideo &&
+          geminiVideoTask === "edit" &&
+          duration === undefined
+            ? museVideo2EditSeconds(
+                sourceSeconds ?? MUSE_VIDEO_2_LIMITS.minClipSeconds,
+              )
+            : undefined;
+        const museLowerBoundReason =
+          museMissingFlags.length > 0
+            ? `${estimateModel} bills input videos by their length${museEditSeconds === undefined ? "" : ", and an edit without --duration is as long as its source"}. This quote assumes 4 s for each one without a length; pass ${museMissingFlags.join(" and ")} for an exact quote.`
             : undefined;
         // H3 Max bills reference media as pooled tokens. Missing video/audio
         // durations can be supplied by flag; image dimensions cannot be, since
@@ -3235,17 +3820,26 @@ export function registerGenerateCommands(program: Command): void {
         await printEstimate(ctx, {
           model: estimateModel,
           type: "video",
-          duration: happyWanEdit ? sourceSeconds : estimateDuration,
+          duration: happyWanEdit
+            ? sourceSeconds
+            : (museEditSeconds ?? estimateDuration),
           autoDuration: opts.autoDuration === true,
           resolution: opts.resolution,
-          quality: opts.quality,
+          quality: estimateQuality,
           audio: opts.audio,
           referenceImageCount: estimateReferenceImageCount,
           referenceVideoDurationSeconds: happyWanEstimate
             ? happyWanInputSeconds > 0
               ? happyWanInputSeconds
               : undefined
-            : estimateReferenceVideoDuration,
+            : museEstimate
+              ? museInputVideoSeconds > 0
+                ? Math.min(
+                    museInputVideoSeconds,
+                    MUSE_VIDEO_2_LIMITS.maxInputVideoSeconds,
+                  )
+                : undefined
+              : estimateReferenceVideoDuration,
           referenceAudioDurationSeconds:
             estimateModel === "minimax-h3-max" &&
             Array.isArray(opts.refAudio) &&
@@ -3257,6 +3851,8 @@ export function registerGenerateCommands(program: Command): void {
           lowerBoundReason:
             h3MaxLowerBoundReason ??
             kling4LowerBoundReason ??
+            pixverseLowerBoundReason ??
+            museLowerBoundReason ??
             happyWanLowerBoundReason,
           upperBoundReason: draftReferenceUpperBound
             ? "Maximum draft quote using 30 seconds of reference video. Pass --ref-video-seconds for a duration-specific estimate."
@@ -3313,6 +3909,7 @@ export function registerGenerateCommands(program: Command): void {
         !prompt &&
         segments.length === 0 &&
         !startImage &&
+        !endImage &&
         keyframes.length === 0 &&
         refs.length === 0 &&
         refVideos.length === 0 &&
@@ -3541,22 +4138,44 @@ export function registerGenerateCommands(program: Command): void {
           shot_index: opts.shot !== undefined ? Number(opts.shot) : undefined,
         };
       }
-      const submitted = await ctx.client.callTool(toolName, compact(toolArgs));
-      await handleAsyncJob(ctx, submitted, {
-        wait: opts.wait !== false,
-        download: opts.download,
-        label: "Generating video",
-      });
+      let submitted: any;
+      try {
+        submitted = await ctx.client.callTool(toolName, compact(toolArgs));
+      } catch (error) {
+        // Only some models take the key back through --idempotency-key.
+        throw withLostSubmit(
+          error,
+          "videodraft generations --type video",
+          opts.draft || opts.model === MAGI_2_MODEL
+            ? (toolArgs.idempotency_key as string | undefined)
+            : undefined,
+        );
+      }
+      await handleAsyncJob(
+        isKling45Request ? kling45WaitContext(ctx) : ctx,
+        submitted,
+        {
+          wait: opts.wait !== false,
+          download: opts.download,
+          label: "Generating video",
+        },
+      );
     });
 
   program
     .command("finalize-draft <generation_id>")
-    .description("Render a Seedance draft at a supported final resolution")
-    .requiredOption("--resolution <resolution>", "1080p or 4k")
+    .description(
+      "Render a Seedance 2.5 or Kling 4.5 Preview draft at a final resolution. A Kling draft expires after about an hour",
+    )
+    .option(
+      "--resolution <resolution>",
+      "1080p, or 4k for a Seedance draft",
+      "1080p",
+    )
     .option("--estimate", "quote the final without submitting")
     .option(
       "--idempotency-key <key>",
-      "reuse a key when retrying the same final render",
+      "Seedance: reuse a key when retrying the same final render. A Kling 4.5 draft never starts a second final, so it needs none",
     )
     .option("--download <path>", "download the completed video")
     .option("--no-wait", "return the new VideoDraft job ID immediately")
@@ -3566,29 +4185,76 @@ export function registerGenerateCommands(program: Command): void {
       const resolution = String(opts.resolution).toLowerCase();
       if (!["1080p", "4k"].includes(resolution))
         throw new CliError("Choose --resolution 1080p or 4k.", EXIT.USAGE);
-      const result = await ctx.client.callTool("finalize_seedance_draft", {
+      // Each kind of draft has its own finalize tool, so ask which one this is.
+      const found = await ctx.client.callTool("get_generation", {
         generation_id: generationId,
-        resolution,
-        ...(opts.estimate
-          ? { estimate_only: true }
-          : { idempotency_key: opts.idempotencyKey ?? randomUUID() }),
       });
+      const isKling45Draft = isKling45CliModel(
+        (found?.generation ?? found)?.model,
+      );
+      if (isKling45Draft && resolution !== "1080p")
+        throw new CliError(
+          "A Kling 4.5 Preview final is 1080p. 4k is for Seedance drafts.",
+          EXIT.USAGE,
+        );
+      const idempotencyKey: string | undefined =
+        isKling45Draft || opts.estimate
+          ? undefined
+          : (opts.idempotencyKey ?? randomUUID());
+      let result: any;
+      try {
+        result = isKling45Draft
+          ? await ctx.client.callTool(
+              "finalize_kling_draft",
+              compact({
+                generation_id: generationId,
+                resolution,
+                estimate_only: opts.estimate ? true : undefined,
+              }),
+            )
+          : await ctx.client.callTool("finalize_seedance_draft", {
+              generation_id: generationId,
+              resolution,
+              ...(opts.estimate
+                ? { estimate_only: true }
+                : { idempotency_key: idempotencyKey }),
+            });
+      } catch (error) {
+        throw opts.estimate
+          ? error // a quote starts nothing
+          : withLostSubmit(
+              error,
+              "videodraft generations --type video",
+              idempotencyKey,
+            );
+      }
       if (opts.estimate) {
         emit(ctx.out, result, (o) =>
           note(
             o,
-            result.usedUserKey
-              ? "Final billed to your provider key (0 VideoDraft credits)."
-              : `Final render: ${result.creditCost} credits.`,
+            result.alreadyStarted
+              ? `This draft already has a final (${result.generationId}), so finalizing it again charges nothing.`
+              : result.usedUserKey
+                ? "Final billed to your provider key (0 VideoDraft credits)."
+                : `Final render: ${result.creditCost} credits.`,
           ),
         );
         return;
       }
-      await handleAsyncJob(ctx, result, {
-        wait: opts.wait !== false,
-        download: opts.download,
-        label: "Rendering Seedance final",
-      });
+      if (result.alreadyStarted)
+        note(
+          ctx.out,
+          "This draft already has a final. Using that one; nothing was charged.",
+        );
+      await handleAsyncJob(
+        isKling45Draft ? kling45WaitContext(ctx) : ctx,
+        result,
+        {
+          wait: opts.wait !== false,
+          download: opts.download,
+          label: `Rendering ${isKling45Draft ? "Kling 4.5" : "Seedance"} final`,
+        },
+      );
     });
 
   generate
@@ -3738,9 +4404,10 @@ export function registerGenerateCommands(program: Command): void {
           ctx.client.callTool("generate_audio", toolArgs),
         );
       } catch (error) {
-        const hint = isRetryableAudioError(error)
-          ? `Retry this exact request with --idempotency-key ${idempotencyKey}`
-          : undefined;
+        const hint =
+          isRetryableAudioError(error) || isLostAnswer(error)
+            ? `Retry this exact request with --idempotency-key ${idempotencyKey}`
+            : undefined;
         if (error instanceof CliError) {
           if (hint) error.hint = hint;
           throw error;
@@ -3801,7 +4468,8 @@ export function registerGenerateCommands(program: Command): void {
       const opts = this.opts<any>();
       const mode = parseVoiceoverMode(opts.mode, "--mode");
       capture("cli_generate", { kind: "voiceover" });
-      const result: any = await ctx.client.callTool(
+      const result: any = await callPaidTool(
+        ctx.client,
         "generate_voiceover",
         compact({
           text: textWords.join(" "),
@@ -3835,19 +4503,23 @@ export function registerGenerateCommands(program: Command): void {
   generate
     .command("music [prompt...]")
     .description(
-      "Generate music (Lyria 3.5 for any length, vocals or instrumental; ElevenLabs for exact timing and composition plans)",
+      "Generate music, or edit a Lyria 4 song with --edit (Lyria 4 for songs of about 45 seconds to 5 minutes, vocals or instrumental; ElevenLabs for shorter tracks, exact timing and composition plans)",
     )
     .option(
       "--model <id>",
-      "omit for the server default (lyria-3.5 where the backend supports it) | lyria-3.5 (short or long) | lyria-3-clip-preview (fixed 30s) | lyria-3-pro-preview (legacy) | elevenlabs-music-v2.5 | elevenlabs-music-v1 (elevenlabs-music means v2.5)",
+      "omit for the server default (lyria-4; lyria-3.5 with --ref images or on your own Fal key) | lyria-4 | lyria-3.5 | lyria-3-clip-preview (fixed 30s) | lyria-3-pro-preview (legacy) | elevenlabs-music-v2.5 | elevenlabs-music-v1 (elevenlabs-music means v2.5)",
+    )
+    .option(
+      "--edit <generation_id>",
+      "Lyria 4: change a finished Lyria 4 song. The prompt describes one change; the original stays and the result is a new song",
     )
     .option(
       "--length <seconds>",
-      "ElevenLabs prompt mode: length 3-300s (default 30)",
+      "ElevenLabs prompt mode: length 3-300s (default 30). Lyria: an approximate length, added to a new song's prompt",
     )
     .option(
       "--instrumental",
-      "ElevenLabs prompt mode: force instrumental (no vocals)",
+      "no vocals. ElevenLabs prompt mode, or Lyria, where it is added to a new song's prompt",
     )
     .option(
       "--plan <file|json>",
@@ -3861,29 +4533,32 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-audio <url|file>",
-      "ElevenLabs v2.5 plan: style reference audio for the first chunk (local files uploaded)",
+      "without a plan: one instrumental MP3 or WAV clip of 3-307s for Lyria 4 to follow, with no singing or speech. With --plan or --section: ElevenLabs style reference for the first chunk (local files uploaded)",
     )
-    .option("--ref-start <ms>", "reference window start in ms (default 0)")
+    .option(
+      "--ref-start <ms>",
+      "ElevenLabs v2.5 plan: reference window start in ms (default 0)",
+    )
     .option(
       "--ref-end <ms>",
-      "reference window end in ms (window up to 30000 ms)",
+      "ElevenLabs v2.5 plan: reference window end in ms (window up to 30000 ms)",
     )
     .option(
       "--ref-strength <level>",
-      "how closely to follow the reference: low | medium | high | xhigh",
+      "ElevenLabs v2.5 plan: how closely to follow the reference: low | medium | high | xhigh",
     )
     .option("--seed <n>", "ElevenLabs v2.5 plan: random seed (0-4294967295)")
     .option(
       "--format <output_format>",
-      "ElevenLabs output format, e.g. mp3_48000_192 (v2.5 default), mp3_44100_128 (v1 default), opus_48000_128, pcm_44100 (WAV)",
+      "Lyria 4: mp3 (default) or wav. ElevenLabs: e.g. mp3_48000_192 (v2.5 default), mp3_44100_128 (v1 default), opus_48000_128, pcm_44100 (WAV)",
     )
     .option(
       "--idempotency-key <uuid>",
-      "ElevenLabs: stable UUID for recovery after an interruption",
+      "Lyria 4 and ElevenLabs: stable UUID for recovery after an interruption",
     )
     .option(
       "--ref <url|file>",
-      "reference image to inspire the music (Lyria only; max 10 on Google, 1 with Fal BYOK)",
+      "reference image to inspire the music (Lyria 3.5, not Lyria 4; max 10 on Google, 1 with Fal BYOK)",
       collect,
       [],
     )
@@ -3912,29 +4587,39 @@ export function registerGenerateCommands(program: Command): void {
       const opts = this.opts<any>();
       const sections = (opts.section ?? []) as string[];
       const usesPlan = Boolean(opts.plan) || sections.length > 0;
-      // A song plan only runs on ElevenLabs Music v2.5, so it picks that model
-      // when --model is left out. Everything else is a Lyria request.
-      const musicModel: string =
-        opts.model ?? (usesPlan ? "elevenlabs-music-v2.5" : "lyria-3.5");
-      // With no --model and no plan, send NO model and let the server apply its
-      // own default. A backend that knows Lyria 3.5 runs it; an older one still
-      // runs Lyria 3 Clip instead of rejecting an id it has never heard of.
-      const usesServerDefault = !opts.model && !usesPlan;
+      const hasImages = (opts.ref ?? []).length > 0;
+      // In a song plan --ref-audio is an ElevenLabs style reference. Without
+      // one it is Lyria 4's instrumental clip.
+      const needsLyria4 =
+        opts.edit !== undefined || (opts.refAudio !== undefined && !usesPlan);
+      // With no --model, a song plan runs on ElevenLabs Music v2.5, and an edit
+      // or a clip on Lyria 4. The server would pick Lyria 4 for those too, but
+      // an older one ignores the edit or clip and charges for another song.
+      // Naming the model makes it refuse instead.
+      const requestedModel: string | undefined =
+        opts.model ??
+        (usesPlan
+          ? "elevenlabs-music-v2.5"
+          : needsLyria4
+            ? LYRIA_4_MODEL
+            : undefined);
+      // Anything else sends NO model, so the server applies its own default,
+      // and the checks below use the model it picks.
+      const musicModel =
+        requestedModel ?? (hasImages ? LYRIA_FALLBACK_MODEL : LYRIA_4_MODEL);
       const isElevenMusic = ELEVENLABS_MUSIC_MODELS.includes(musicModel);
       const prompt = (promptWords ?? []).join(" ").trim();
       const elevenOnlyFlags = [
         ["--plan", opts.plan],
         ["--section", sections.length > 0 ? true : undefined],
-        ["--ref-audio", opts.refAudio],
         ["--seed", opts.seed],
-        ["--format", opts.format],
-        ["--idempotency-key", opts.idempotencyKey],
       ].filter(([, value]) => value !== undefined && value !== false);
+      let outputFormat: string | undefined = opts.format;
 
       if (!isElevenMusic) {
-        if (!LYRIA_MUSIC_MODELS.includes(musicModel)) {
+        if (!LYRIA_MUSIC_MODELS[musicModel]) {
           throw new CliError(
-            `Unknown music model "${musicModel}". Use ${[...LYRIA_MUSIC_MODELS, ...ELEVENLABS_MUSIC_MODELS].join(", ")}.`,
+            `Unknown music model "${musicModel}". Use ${[...Object.keys(LYRIA_MUSIC_MODELS), ...ELEVENLABS_MUSIC_MODELS].join(", ")}.`,
             EXIT.USAGE,
           );
         }
@@ -3944,29 +4629,73 @@ export function registerGenerateCommands(program: Command): void {
             EXIT.USAGE,
           );
         }
+        if (
+          opts.edit !== undefined &&
+          !UUID_RE.test(String(opts.edit).trim())
+        ) {
+          throw new CliError(
+            "--edit needs the generation ID of a finished Lyria 4 song.",
+            EXIT.USAGE,
+          );
+        }
+        if (outputFormat !== undefined) {
+          outputFormat = String(outputFormat).trim().toLowerCase();
+          if (!LYRIA_OUTPUT_FORMATS.includes(outputFormat)) {
+            throw new CliError(
+              "Lyria --format must be mp3 or wav. Formats like mp3_44100_128 only work with ElevenLabs Music.",
+              EXIT.USAGE,
+            );
+          }
+        }
+        const refusal = lyriaMusicRefusal({
+          model: opts.model,
+          edit: opts.edit !== undefined,
+          clip: opts.refAudio !== undefined,
+          wav: outputFormat === "wav",
+          images: hasImages,
+        });
+        if (refusal) throw new CliError(refusal, EXIT.USAGE);
+        if (opts.edit !== undefined && !prompt) {
+          throw new CliError(
+            "Describe the change to make to the song.",
+            EXIT.USAGE,
+          );
+        }
+        if (opts.refAudio !== undefined)
+          assertLyriaReferenceFile(opts.refAudio);
         if ((opts.ref ?? []).length > 10) {
           throw new CliError(
             "Lyria accepts at most 10 --ref images on Google, or 1 with Fal BYOK.",
             EXIT.USAGE,
           );
         }
-        if (!prompt && (opts.ref ?? []).length === 0) {
+        if (!prompt && !hasImages) {
           throw new CliError(
-            "A prompt or at least one --ref image is required.",
+            requestedModel === LYRIA_4_MODEL || outputFormat === "wav"
+              ? "Describe the music to make."
+              : "A prompt or at least one --ref image is required.",
             EXIT.USAGE,
           );
         }
-        if (opts.length !== undefined || opts.instrumental) {
-          // Lyria has always ignored these; keep that, but say so.
+        if (
+          opts.edit !== undefined &&
+          (opts.length !== undefined || opts.instrumental)
+        ) {
           note(
             ctx.out,
             fmt.dim(
               ctx.out,
-              "--length and --instrumental only apply to ElevenLabs Music. For Lyria, put duration and instrumental/no-vocals instructions in the prompt; timing is approximate.",
+              "--length and --instrumental are for new songs. For an edit, say it in the prompt.",
             ),
           );
         }
       } else {
+        if (opts.edit !== undefined) {
+          throw new CliError(
+            "Only songs made with Lyria 4 can be edited. Use --edit without --plan or --section, and with --model lyria-4 or no --model.",
+            EXIT.USAGE,
+          );
+        }
         if (usesPlan && musicModel === ELEVENLABS_MUSIC_V1) {
           throw new CliError(
             "Composition plans need elevenlabs-music-v2.5; v1 only takes a prompt.",
@@ -4002,13 +4731,13 @@ export function registerGenerateCommands(program: Command): void {
         }
       }
       if (
-        !opts.refAudio &&
+        (!opts.refAudio || !usesPlan) &&
         (opts.refStart !== undefined ||
           opts.refEnd !== undefined ||
           opts.refStrength !== undefined)
       ) {
         throw new CliError(
-          "--ref-start, --ref-end and --ref-strength need --ref-audio.",
+          "--ref-start, --ref-end and --ref-strength need --ref-audio and a composition plan (--plan or --section). Lyria 4 follows the whole clip.",
           EXIT.USAGE,
         );
       }
@@ -4021,9 +4750,13 @@ export function registerGenerateCommands(program: Command): void {
           EXIT.USAGE,
         );
       }
-      const lengthSeconds = isElevenMusic
-        ? optionalRangedNumber(opts.length, "--length", 3, 300)
-        : undefined;
+      // The server puts these two in the prompt of a new Lyria song.
+      const takesMusicSettings = opts.edit === undefined;
+      const lengthSeconds = !takesMusicSettings
+        ? undefined
+        : isElevenMusic
+          ? optionalRangedNumber(opts.length, "--length", 3, 300)
+          : optionalRangedNumber(opts.length, "--length", 1, 3_600);
       const seed = optionalRangedNumber(
         opts.seed,
         "--seed",
@@ -4045,9 +4778,14 @@ export function registerGenerateCommands(program: Command): void {
         Number.MAX_SAFE_INTEGER,
         true,
       );
-      const idempotencyKey: string | undefined = isElevenMusic
-        ? (opts.idempotencyKey ?? randomUUID())
-        : undefined;
+      // The key is also the track's generation id, so it finds a track whose
+      // reply was lost. A server from before Lyria 4 refuses one on older
+      // Lyria models, so without a named model none is sent.
+      const idempotencyKey: string | undefined =
+        opts.idempotencyKey ??
+        (isElevenMusic || requestedModel === LYRIA_4_MODEL
+          ? randomUUID()
+          : undefined);
       if (idempotencyKey && !UUID_RE.test(idempotencyKey)) {
         throw new CliError(
           "--idempotency-key must be a valid UUID.",
@@ -4096,9 +4834,8 @@ export function registerGenerateCommands(program: Command): void {
           : undefined;
         await printEstimate(ctx, {
           // Quote the model the server will actually default to.
-          model: usesServerDefault
-            ? await serverDefaultMusicModel(ctx)
-            : musicModel,
+          model:
+            requestedModel ?? (await serverDefaultMusicModel(ctx, hasImages)),
           type: "audio",
           duration: isElevenMusic ? (planSeconds ?? lengthSeconds) : undefined,
         });
@@ -4106,6 +4843,10 @@ export function registerGenerateCommands(program: Command): void {
       }
 
       const refs = isElevenMusic ? [] : await resolveRefs(ctx, opts.ref ?? []);
+      const [referenceClip] =
+        isElevenMusic || opts.refAudio === undefined
+          ? []
+          : await resolveRefs(ctx, [opts.refAudio]);
       const compositionPlan = planChunks
         ? {
             chunks: await resolveMusicPlanReferences(
@@ -4117,18 +4858,24 @@ export function registerGenerateCommands(program: Command): void {
         : undefined;
       capture("cli_generate", {
         kind: "music",
-        model: usesServerDefault ? "server-default" : musicModel,
-        mode: compositionPlan ? "composition_plan" : "prompt",
+        model: requestedModel ?? "server-default",
+        mode: compositionPlan
+          ? "composition_plan"
+          : opts.edit !== undefined
+            ? "edit"
+            : "prompt",
       });
       const toolArgs = compact({
         prompt: prompt || undefined,
-        model: usesServerDefault ? undefined : musicModel,
+        model: requestedModel,
+        edit_generation_id: opts.edit?.trim(),
+        reference_audio_url: referenceClip,
         length_seconds: lengthSeconds,
         force_instrumental:
-          isElevenMusic && opts.instrumental ? true : undefined,
+          takesMusicSettings && opts.instrumental ? true : undefined,
         composition_plan: compositionPlan,
         seed,
-        output_format: opts.format,
+        output_format: outputFormat,
         idempotency_key: idempotencyKey,
         image_urls: refs.length > 0 ? refs : undefined,
         project_id: opts.project,
@@ -4137,30 +4884,51 @@ export function registerGenerateCommands(program: Command): void {
         enabled: opts.bgmDisabled ? false : undefined,
         session_id: sessionArg(this, opts),
       });
+      const submit = () => ctx.client.callTool("generate_music", toolArgs);
+      const findTrack = (key?: string) =>
+        key
+          ? `videodraft status ${key}`
+          : "videodraft generations --type sounds";
+      // Whatever runs this command may stop it before the track is done.
+      if (!process.stderr.isTTY)
+        note(
+          ctx.out,
+          fmt.dim(
+            ctx.out,
+            `This can take a few minutes. If this command stops early, find the track with: ${findTrack(idempotencyKey)}`,
+          ),
+        );
       let result: any;
-      if (isElevenMusic) {
+      try {
         // Long tracks can outlast one request. The idempotency key lets a
         // retry pick up the same generation instead of paying twice.
-        try {
-          result = await callAudioWithRetry(() =>
-            ctx.client.callTool("generate_music", toolArgs),
-          );
-        } catch (error) {
-          const hint = isRetryableAudioError(error)
-            ? `Retry this exact request with --idempotency-key ${idempotencyKey}`
-            : undefined;
-          if (error instanceof CliError) {
-            if (hint) error.hint = hint;
-            throw error;
-          }
-          throw new CliError(
-            error instanceof Error ? error.message : "Music generation failed",
-            EXIT.ERROR,
-            hint,
-          );
-        }
-      } else {
-        result = await ctx.client.callTool("generate_music", toolArgs);
+        result = await (idempotencyKey ? callAudioWithRetry(submit) : submit());
+      } catch (error) {
+        // The server names the key it used when it lost the reply itself.
+        const serverKey = (error as { data?: any } | null)?.data
+          ?.idempotency_key;
+        if (!isRetryableAudioError(error) && !serverKey) throw error;
+        const key = idempotencyKey ?? serverKey;
+        const hint = key
+          ? `The track may still finish. Check it with: ${findTrack(key)}. Or run this again with the same inputs and --idempotency-key ${key}, so you don't pay twice.`
+          : `The track may still finish. Before making it again, look for it with: ${findTrack()}`;
+        const known =
+          error instanceof CliError
+            ? error
+            : new CliError(
+                (error as { name?: string })?.name === "TimeoutError"
+                  ? "The track did not arrive in time."
+                  : error instanceof Error
+                    ? error.message
+                    : "Music generation failed",
+              );
+        known.hint = hint;
+        if (key)
+          known.data = {
+            ...(known.data && typeof known.data === "object" ? known.data : {}),
+            idempotency_key: key,
+          };
+        throw known;
       }
       const urls = extractOutputUrls(result);
       let downloaded: DownloadedFile[] | undefined;
@@ -4176,6 +4944,15 @@ export function registerGenerateCommands(program: Command): void {
         (o) => {
           for (const url of urls) process.stdout.write(`${url}\n`);
           for (const f of downloaded ?? []) note(o, fmt.dim(o, savedLine(f)));
+          if (result?.editable && result?.generationId) {
+            note(
+              o,
+              fmt.dim(
+                o,
+                `Change this song with: videodraft generate music "<one change>" --edit ${result.generationId}`,
+              ),
+            );
+          }
         },
       );
     });
@@ -4196,7 +4973,8 @@ export function registerGenerateCommands(program: Command): void {
       const ctx = buildContext(this);
       const opts = this.opts<any>();
       capture("cli_generate", { kind: "sound_effect" });
-      const result: any = await ctx.client.callTool(
+      const result: any = await callPaidTool(
+        ctx.client,
         "generate_sound_effect",
         compact({
           prompt: promptWords.join(" "),
@@ -4260,7 +5038,8 @@ export function registerGenerateCommands(program: Command): void {
       if (lines.length === 0)
         throw new Error("at least one --line is required");
       capture("cli_generate", { kind: "dialogue" });
-      const result: any = await ctx.client.callTool(
+      const result: any = await callPaidTool(
+        ctx.client,
         "generate_dialogue",
         compact({
           lines,
@@ -4318,7 +5097,8 @@ export function registerGenerateCommands(program: Command): void {
       }
       const [audioUrl] = await resolveRefs(ctx, [source]);
       capture("cli_generate", { kind: "voice_changer" });
-      const result: any = await ctx.client.callTool(
+      const result: any = await callPaidTool(
+        ctx.client,
         "change_voice",
         compact({
           audio_url: audioUrl,
@@ -4385,7 +5165,8 @@ export function registerGenerateCommands(program: Command): void {
       const mediaType = inferDubMediaType(source, opts.type);
       const [mediaUrl] = await resolveRefs(ctx, [source]);
       capture("cli_generate", { kind: "dub" });
-      const result: any = await ctx.client.callTool(
+      const result: any = await callPaidTool(
+        ctx.client,
         "dub_media",
         compact({
           video_url: mediaType === "video" ? mediaUrl : undefined,
@@ -4478,7 +5259,8 @@ export function registerGenerateCommands(program: Command): void {
         kind: "image",
         mode: opts.mode ?? "generative",
       });
-      const result: any = await ctx.client.callTool(
+      const result: any = await callPaidTool(
+        ctx.client,
         "upscale_image",
         compact({
           image_url: url,
@@ -4588,7 +5370,8 @@ export function registerGenerateCommands(program: Command): void {
         kind: "video",
         mode: opts.mode ?? "generative",
       });
-      const submitted = await ctx.client.callTool(
+      const submitted = await callPaidTool(
+        ctx.client,
         "upscale_video",
         compact({
           video_url: url,
@@ -4660,7 +5443,8 @@ export function registerGenerateCommands(program: Command): void {
       const opts = this.opts<any>();
       const [url] = await resolveRefs(ctx, [source]);
       capture("cli_interpolate", { model: opts.model ?? "Apollo" });
-      const submitted = await ctx.client.callTool(
+      const submitted = await callPaidTool(
+        ctx.client,
         "interpolate_video",
         compact({
           video_url: url,

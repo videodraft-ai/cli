@@ -328,13 +328,13 @@ describe("generate --estimate model selection", () => {
     });
   });
 
-  it("uses Seedance 2.5 when more image references than 2.0 accepts are supplied", async () => {
+  it("uses Seedance 2.5 when more image references than Gemini accepts are supplied", async () => {
     await runGenerate([
       "generate",
       "video",
       "keep every product shot consistent",
       "--estimate",
-      ...Array.from({ length: 10 }, (_, i) => [
+      ...Array.from({ length: 11 }, (_, i) => [
         "--ref",
         `product${i}.png`,
       ]).flat(),
@@ -362,6 +362,54 @@ describe("generate --estimate model selection", () => {
       model_id: "seedance-2.5",
       type: "video",
     });
+  });
+
+  it("prices the model the server runs when none is named", async () => {
+    for (const [flags, quote] of [
+      [["--duration", "40"], { model_id: "happy-wan", duration_seconds: 40 }],
+      [["--duration", "55"], { model_id: "pixverse-v7", duration_seconds: 55 }],
+      [["--end-image", "end.png"], { model_id: "happy-wan" }],
+      [
+        ["--resolution", "480p"],
+        { model_id: "seedance-2.5", resolution: "480p" },
+      ],
+      // A quality only other models have is left out of the quote too.
+      [
+        ["--quality", "quality", "--duration", "40"],
+        { model_id: "happy-wan", duration_seconds: 40 },
+      ],
+      [
+        ["--source-video", "a.mp4", "--extend", "--duration", "20"],
+        { model_id: "happy-wan", duration_seconds: 20 },
+      ],
+    ] as Array<[string[], Record<string, unknown>]>) {
+      mocks.callTool.mockClear();
+      await runGenerate([
+        "generate",
+        "video",
+        "a take",
+        "--estimate",
+        ...flags,
+      ]);
+      expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
+        type: "video",
+        ...quote,
+      });
+    }
+  });
+
+  it("refuses to price a take no model makes", async () => {
+    await expect(
+      runGenerate([
+        "generate",
+        "video",
+        "a take",
+        "--estimate",
+        "--duration",
+        "75",
+      ]),
+    ).rejects.toThrow(/pixverse-v7 stops at 60 seconds/);
+    expect(mocks.callTool).not.toHaveBeenCalled();
   });
 
   it("uses an explicit seedance-2.5 model for the estimate", async () => {

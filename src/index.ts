@@ -66,7 +66,7 @@ function buildProgram(): Command {
     )
     .option(
       "--wait-timeout <duration>",
-      "max wait for --wait, e.g. 10m (default)",
+      "max wait for --wait, e.g. 30m (default 10m; 20m for an 8K image, 45m for a Kling 4.5 Preview clip)",
     )
     .showSuggestionAfterError(true)
     .exitOverride();

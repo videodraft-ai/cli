@@ -158,6 +158,13 @@ export function buildContext(command: Command): CommandContext {
   };
 }
 
+/** Wait at least `timeoutMs` for a slow job, unless --wait-timeout was given. */
+function waitAtLeast(ctx: CommandContext, timeoutMs: number): CommandContext {
+  return ctx.flags.waitTimeout === undefined
+    ? { ...ctx, timeoutMs: Math.max(ctx.timeoutMs, timeoutMs) }
+    : ctx;
+}
+
 /**
  * The worker gives each 8K Nano Banana 3 image up to 13 minutes, so an 8K
  * wait lasts at least 20 minutes unless --wait-timeout was given.
@@ -168,9 +175,23 @@ export function imageWaitContext(
 ): CommandContext {
   const eightK =
     typeof resolution === "string" && resolution.trim().toUpperCase() === "8K";
-  return eightK && ctx.flags.waitTimeout === undefined
-    ? { ...ctx, timeoutMs: Math.max(ctx.timeoutMs, 1_200_000) }
-    : ctx;
+  return eightK ? waitAtLeast(ctx, 1_200_000) : ctx;
+}
+
+/**
+ * A 1080p Kling 4.5 Preview clip can render for about 40 minutes, so its wait
+ * lasts at least 45 minutes unless --wait-timeout was given.
+ */
+export function kling45WaitContext(ctx: CommandContext): CommandContext {
+  return waitAtLeast(ctx, 2_700_000);
+}
+
+/**
+ * Seed3D usually takes 4 to 7 minutes, but extra views can take close to 20, so
+ * its wait lasts at least 25 minutes unless --wait-timeout was given.
+ */
+export function seed3dWaitContext(ctx: CommandContext): CommandContext {
+  return waitAtLeast(ctx, 1_500_000);
 }
 
 /** Commander collector for repeatable options (--ref a --ref b). */
