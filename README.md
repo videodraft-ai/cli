@@ -171,7 +171,7 @@ videodraft produce <project> --mode full_video   # one Seedance video per scene
 videodraft export <project> --download final.mp4
 ```
 
-Seedance 2.0 and 2.5 have one price per quality and resolution. The project
+Seedance 2.0, 2.5 and 2.6 have one price per quality and resolution. The project
 pipeline defaults to Seedance 2.0 Mini.
 
 ## Commands
@@ -291,6 +291,21 @@ FLUX 3 image (`flux-3-image`, separate from `flux-3-max` video) is Tier 2. It ge
 ### Gemini Omni 1.2 Flash
 
 `gemini-omni-1.2-flash` replaces 1.1 in every picker and catalog. Old model IDs upgrade on new submissions. Generate 3-15s at 360p/720p/1080p/4K with audio; first-and-last-frame interpolation and extension remain 3-10s. Edit sources are 3-15s, with at most two image references on Google and no creative video references. Generation keeps ten total images and three reference videos, each <=15s. Google supports seed; Fal's five generation/edit/extend endpoints support generation, basic editing and uploaded-source extension, with no seed or interaction-ID continuation. Unsupported personal providers hide Omni. Rates are 2/6/9/18 credits per second; Fal BYOK costs zero VideoDraft credits. MCP: `generate_video` / `edit_video`; CLI: `generate video --model gemini-omni-1.2-flash --duration 15` / `edit video --model gemini-omni-1.2-flash`. [Model capabilities and provider guidance](skills/videodraft/references/models.md).
+
+### Seedance 2.6 video
+
+`seedance-2.6` is the newest Seedance and the Tier 1 pick, after Gemini Omni 1.2 Flash, for one take of 16-30 seconds or a large set of references. It makes 4-30 whole seconds (default 5), or `--auto-duration`, at 720p (default), 1080p or 4K for 26/64/103 credits per second. Sound is on unless you pass `--no-audio`, at the same price. It runs on VideoDraft credits or your own Fal or Pika key.
+
+- **Text**: the prompt, with `--ar 16:9` (default), `9:16`, `4:3`, `3:4`, `1:1` or `21:9`.
+- **Frames**: `--start-image` with an optional `--end-image`. The clip follows the start image's shape, so there is no `--ar`.
+- **References**: up to 30 `--ref` images, 10 `--ref-video` clips and 10 `--ref-audio` clips, 50 in total, cited as @Image1, @Video1 and @Audio1 in the order you pass them. Audio clips work alone. Each video or audio clip is 2-30 seconds, 30 seconds combined per type.
+
+Reference videos are billed by their length along with the output, so add `--ref-video-seconds` to `--estimate`. It takes `--seed`, but no 480p, `--draft` or `--quality`. For a 480p clip or a draft, use `--model seedance-2.5`.
+
+```bash
+videodraft generate video "One unbroken shot: a chef plates a dessert, then carries it through a crowded dining room" --model seedance-2.6 --duration 20 --resolution 1080p --estimate
+videodraft generate video '@Image1 stops at a stall in @Video1 and says, in the voice of @Audio1, "Two, please."' --model seedance-2.6 --ref woman.png --ref-video market.mp4 --ref-audio voice.mp3 --ref-video-seconds 6 --duration 10 --estimate
+```
 
 ### Kling 4.5 Preview video
 

@@ -51,7 +51,12 @@ import {
   isRetryableAudioError,
 } from "../core/audio-retry.js";
 import { capture } from "../cli/telemetry.js";
-import { defaultVideoModel } from "../core/default-video-model.js";
+import {
+  SIX_RATIOS,
+  autoLengthLeavesWan3,
+  defaultVideoModel,
+  ratioOf,
+} from "../core/default-video-model.js";
 import { CliError, EXIT, withJobRecovery } from "../core/errors.js";
 import { register3DGenerationCommand } from "./model3d.js";
 
@@ -905,6 +910,40 @@ export function normalizePixverseV7CliResolution(
   return ["480p", "720p", "1080p"].includes(raw) ? raw : null;
 }
 
+/** Seedance 2.6: 4-30 s with sound at 720p, 1080p or 4K. */
+const SEEDANCE_26_MODEL = "seedance-2.6";
+const SEEDANCE_26_ALIASES = ["seedance26", "seedance-2-6", "seedance2.6"];
+
+/**
+ * Seedance models whose limits are checked here, so a request they can't take
+ * stops before an upload or a quote. The server checks the same ones.
+ */
+const SEEDANCE_LIMITS: Record<
+  string,
+  {
+    name: string;
+    resolutions: string[];
+    images: number;
+    videos: number;
+    audios: number;
+  }
+> = {
+  [SEEDANCE_26_MODEL]: {
+    name: "Seedance 2.6",
+    resolutions: ["720p", "1080p", "4k"],
+    images: 30,
+    videos: 10,
+    audios: 10,
+  },
+  "seedance-2.5-flash": {
+    name: "Seedance 2.5 Flash",
+    resolutions: ["480p", "720p"],
+    images: 10,
+    videos: 5,
+    audios: 5,
+  },
+};
+
 /**
  * Widest combined reference-video window any model accepts, used only to parse
  * the flag before the model is known. `refVideoSecondsWindow` holds the real
@@ -924,6 +963,7 @@ function refVideoSecondsWindow(model: string | undefined): number | null {
     case HAPPY_WAN_MODEL:
     case HAPPY_WAN_PRIME_MODEL:
       return HAPPY_WAN_LIMITS.maxInputVideoSeconds;
+    case SEEDANCE_26_MODEL:
     case "seedance-2.5-flash":
     case "seedance-2.5":
     case MAGI_2_MODEL:
@@ -1649,7 +1689,7 @@ export function registerGenerateCommands(program: Command): void {
     .option("--duration <seconds>", "clip duration in seconds")
     .option(
       "--auto-duration",
-      "Wan 3.0, HappyWan, Seedance 2/2.5, FLUX 3.1 or Gemini Omni: automatic duration. Omni bills the task maximum; Wan, HappyWan, FLUX 3.1 and Seedance reserve the ceiling (45s on HappyWan, 20s on FLUX 3.1) and reconcile unused credits. FLUX 3 Max requires a fixed 5-20s duration.",
+      "Wan 3.0, HappyWan, Seedance 2/2.5/2.6, FLUX 3.1 or Gemini Omni: automatic duration. Omni bills the task maximum; Wan, HappyWan, FLUX 3.1 and Seedance reserve the ceiling (45s on HappyWan, 20s on FLUX 3.1) and reconcile unused credits. FLUX 3 Max requires a fixed 5-20s duration.",
     )
     .option(
       "--draft",
@@ -1661,7 +1701,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--resolution <res>",
-      'e.g. "360p", "720p", "1080p", "2K", "4K" (Kling 4.5 Preview: 480p, which is a draft, or 1080p; FLUX 3.1: 720p, 1080p, 1440p or 2160p/4k; PixVerse V7: 480p, 720p, 1080p or 2K; Muse Video 2: 720p only)',
+      'e.g. "360p", "720p", "1080p", "2K", "4K" (Seedance 2.6: 720p, 1080p or 4K; Kling 4.5 Preview: 480p, which is a draft, or 1080p; FLUX 3.1: 720p, 1080p, 1440p or 2160p/4k; PixVerse V7: 480p, 720p, 1080p or 2K; Muse Video 2: 720p only)',
     )
     .option(
       "--quality <tier>",
@@ -1701,7 +1741,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-audio <url|file>",
-      "reference audio (repeatable; Wan 3.0, HappyWan, MiniMax H3, MiniMax H3 Max, Seedance 2, Seedance 2.5, MAGI-2, FLUX 3.1, PixVerse V7, or Muse Video 2; local files uploaded)",
+      "reference audio (repeatable; Wan 3.0, HappyWan, MiniMax H3, MiniMax H3 Max, Seedance 2/2.5/2.6, MAGI-2, FLUX 3.1, PixVerse V7, or Muse Video 2; local files uploaded)",
       collect,
       [],
     )
@@ -1719,7 +1759,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--ref-video-seconds <seconds>",
-      "combined reference-video duration for an exact --estimate (Seedance 2.x, Kling 4.0, Kling 4.0 Flash, HappyWan, Muse Video 2 and PixVerse V7 bill input seconds, MiniMax H3 Max bills them as reference tokens; MiniMax H3 and Wan 3.0 do not). Max 45s on HappyWan (with --source-seconds), 30s on Seedance 2.5, Kling 4.0, PixVerse V7 and Muse Video 2 (with an edit's --source-seconds), 20s on Kling 4.0 Flash, 15s elsewhere",
+      "combined reference-video duration for an exact --estimate (Seedance 2.x, Kling 4.0, Kling 4.0 Flash, HappyWan, Muse Video 2 and PixVerse V7 bill input seconds, MiniMax H3 Max bills them as reference tokens; MiniMax H3 and Wan 3.0 do not). Max 45s on HappyWan (with --source-seconds), 30s on Seedance 2.5 and 2.6, Kling 4.0, PixVerse V7 and Muse Video 2 (with an edit's --source-seconds), 20s on Kling 4.0 Flash, 15s elsewhere",
     )
     .option(
       "--ref-audio-seconds <seconds>",
@@ -1806,6 +1846,13 @@ export function registerGenerateCommands(program: Command): void {
       const opts = this.opts<any>();
       const isKling45Request = isKling45CliModel(opts.model);
       if (isKling45Request) opts.model = KLING_45_MODEL;
+      if (SEEDANCE_26_ALIASES.includes(opts.model))
+        opts.model = SEEDANCE_26_MODEL;
+      if (opts.draft && opts.model === SEEDANCE_26_MODEL)
+        throw new CliError(
+          "Seedance 2.6 has no Draft mode. Use --draft with --model seedance-2.5 or kling-4.5-preview.",
+          EXIT.USAGE,
+        );
       if (
         opts.idempotencyKey &&
         !opts.draft &&
@@ -2126,7 +2173,7 @@ export function registerGenerateCommands(program: Command): void {
         ].filter((flag): flag is string => flag !== null);
         if (unsupported.length > 0)
           throw new CliError(
-            `Kling 4.5 Preview does not support ${unsupported.join(", ")}. It takes a prompt, or --start-image with an optional --end-image, and its audio is always on. Use --model kling-3.0 or kling-o3 for elements, voices, --segment shots or silent clips, and seedance-2.5 for references.`,
+            `Kling 4.5 Preview does not support ${unsupported.join(", ")}. It takes a prompt, or --start-image with an optional --end-image, and its audio is always on. Use --model kling-3.0 or kling-o3 for elements, voices, --segment shots or silent clips, and seedance-2.6 for references.`,
             EXIT.USAGE,
           );
         if (opts.endImage && !opts.startImage)
@@ -2398,10 +2445,11 @@ export function registerGenerateCommands(program: Command): void {
             EXIT.USAGE,
           );
       }
-      if (opts.model === "seedance-2.5-flash") {
+      const seedance = SEEDANCE_LIMITS[opts.model];
+      if (seedance) {
         if (opts.quality !== undefined)
           throw new CliError(
-            "Seedance 2.5 Flash is a separate model with no --quality tier.",
+            `${seedance.name} has no quality tiers. Remove --quality.`,
             EXIT.USAGE,
           );
         if (
@@ -2409,32 +2457,59 @@ export function registerGenerateCommands(program: Command): void {
           (!Number.isInteger(duration) || duration < 4 || duration > 30)
         )
           throw new CliError(
-            "Seedance 2.5 Flash --duration must be a whole second from 4 to 30.",
+            `${seedance.name} --duration must be a whole second from 4 to 30.`,
             EXIT.USAGE,
           );
+        if (opts.resolution !== undefined) {
+          const resolution = String(opts.resolution).trim().toLowerCase();
+          if (!seedance.resolutions.includes(resolution))
+            throw new CliError(
+              `${seedance.name} --resolution must be one of ${seedance.resolutions.join(", ")}.${
+                opts.model === SEEDANCE_26_MODEL && resolution === "480p"
+                  ? " Use --model seedance-2.5 for 480p."
+                  : ""
+              }`,
+              EXIT.USAGE,
+            );
+          opts.resolution = resolution;
+        }
+        const images = opts.ref?.length ?? 0;
+        const videos = opts.refVideo?.length ?? 0;
+        const audios = opts.refAudio?.length ?? 0;
         if (
-          opts.resolution &&
-          !["480p", "720p"].includes(String(opts.resolution).toLowerCase())
+          images > seedance.images ||
+          videos > seedance.videos ||
+          audios > seedance.audios
         )
           throw new CliError(
-            "Seedance 2.5 Flash --resolution must be 480p or 720p.",
-            EXIT.USAGE,
-          );
-        const images = opts.refImage?.length ?? 0,
-          videos = opts.refVideo?.length ?? 0,
-          audios = opts.refAudio?.length ?? 0;
-        if (images > 10 || videos > 5 || audios > 5)
-          throw new CliError(
-            "Seedance 2.5 Flash accepts at most 10 reference images, 5 videos and 5 audio clips.",
+            `${seedance.name} accepts at most ${seedance.images} --ref images, ${seedance.videos} --ref-video clips and ${seedance.audios} --ref-audio clips.`,
             EXIT.USAGE,
           );
         if ((opts.startImage || opts.endImage) && images + videos + audios > 0)
           throw new CliError(
-            "Seedance 2.5 Flash first/last frames cannot be combined with reference media.",
+            `${seedance.name} cannot combine --start-image/--end-image with references. Use frames or references, not both.`,
             EXIT.USAGE,
           );
         if (opts.endImage && !opts.startImage)
           throw new CliError("--end-image requires --start-image.", EXIT.USAGE);
+        if (opts.startImage && opts.ar)
+          throw new CliError(
+            `${seedance.name} follows the start image's shape; remove --ar with --start-image.`,
+            EXIT.USAGE,
+          );
+        if (opts.model === SEEDANCE_26_MODEL) {
+          const ratios = SIX_RATIOS.split(" ");
+          if (opts.ar && !ratios.includes(ratioOf(String(opts.ar))))
+            throw new CliError(
+              `${seedance.name} --ar must be one of ${ratios.join(", ")}.`,
+              EXIT.USAGE,
+            );
+          if (seed !== undefined && seed > 2147483647)
+            throw new CliError(
+              `${seedance.name} --seed must be a whole number from 0 to 2147483647.`,
+              EXIT.USAGE,
+            );
+        }
       }
       const isKling4Request = opts.model === "kling-4.0";
       // Kling 4.0 or its Flash tier, named explicitly. Flash is never picked
@@ -2584,11 +2659,17 @@ export function registerGenerateCommands(program: Command): void {
           EXIT.USAGE,
         );
       }
+      const hasWan3Inputs =
+        promptExpansion !== undefined ||
+        opts.thinking === true ||
+        Boolean(opts.fileUrl) ||
+        Boolean(opts.webUrl);
       const hasWan3OnlyControls =
         (opts.autoDuration === true &&
           ![
             "seedance-2",
             "seedance2",
+            SEEDANCE_26_MODEL,
             "seedance-2.5",
             "seedance25",
             "seedance25flash",
@@ -2602,10 +2683,7 @@ export function registerGenerateCommands(program: Command): void {
             HAPPY_WAN_PRIME_MODEL,
             FLUX_3_1_MODEL,
           ].includes(opts.model)) ||
-        promptExpansion !== undefined ||
-        opts.thinking === true ||
-        Boolean(opts.fileUrl) ||
-        Boolean(opts.webUrl);
+        hasWan3Inputs;
       const hasH3MaxOnlyControls =
         promptExpansionMode !== undefined || safetyChecker !== undefined;
       const hasGeminiOmniOnlyControls =
@@ -2619,7 +2697,16 @@ export function registerGenerateCommands(program: Command): void {
       } else if (!opts.model && hasH3MaxOnlyControls) {
         opts.model = "minimax-h3-max";
       } else if (!opts.model && hasWan3OnlyControls) {
-        opts.model = "wan-3.0";
+        // --auto-duration alone starts at Wan 3.0 but is no longer its own.
+        // When the other flags don't fit Wan, the server picks the model.
+        const otherModelTakesIt =
+          !hasWan3Inputs &&
+          !opts.keyframe?.length &&
+          !voiceIds.length &&
+          !rawElements.length &&
+          !segments.length &&
+          autoLengthLeavesWan3(opts, Boolean(prompt));
+        if (!otherModelTakesIt) opts.model = "wan-3.0";
       } else if (!opts.model && voiceIds.length > 0) {
         opts.model = "kling-2.6-pro";
       } else if (
@@ -3186,9 +3273,12 @@ export function registerGenerateCommands(program: Command): void {
         }
       }
 
-      if (opts.model !== "wan-3.0" && hasWan3OnlyControls) {
+      // No model here means the server picks one for --auto-duration (above).
+      if (opts.model && opts.model !== "wan-3.0" && hasWan3OnlyControls) {
         throw new CliError(
-          "--auto-duration, --prompt-expansion, --thinking, --file-url, and --web-url are supported only by --model wan-3.0.",
+          hasWan3Inputs
+            ? "--prompt-expansion, --thinking, --file-url, and --web-url are supported only by --model wan-3.0."
+            : `${opts.model} takes no --auto-duration. Set --duration, or use seedance-2.6, happy-wan, flux-3.1, wan-3.0 or gemini-omni-1.2-flash.`,
           EXIT.USAGE,
         );
       }
@@ -3690,6 +3780,15 @@ export function registerGenerateCommands(program: Command): void {
           pixverseVideoClips > 0 && refVideoSeconds === undefined
             ? `${estimateModel} bills reference videos by their length. This quote assumes 3 s each; pass --ref-video-seconds for an exact quote.`
             : undefined;
+        // Every Seedance 2.x model bills reference videos too, and never less
+        // than the output alone. A draft quotes its maximum instead.
+        const seedanceLowerBoundReason =
+          estimateModel.startsWith("seedance-2") &&
+          hasRefVideos &&
+          refVideoSeconds === undefined &&
+          !draftReferenceUpperBound
+            ? `${estimateModel} bills reference videos by their length. This quote covers the output only; pass --ref-video-seconds for an exact quote.`
+            : undefined;
         // HappyWan bills every input video second (reference clips plus the
         // source) at the output rate (Prime at its lower input rate), and an
         // edit's output follows its source.
@@ -3852,6 +3951,7 @@ export function registerGenerateCommands(program: Command): void {
             h3MaxLowerBoundReason ??
             kling4LowerBoundReason ??
             pixverseLowerBoundReason ??
+            seedanceLowerBoundReason ??
             museLowerBoundReason ??
             happyWanLowerBoundReason,
           upperBoundReason: draftReferenceUpperBound

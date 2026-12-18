@@ -151,6 +151,7 @@ describe("AI Studio option parity", () => {
     "seedance-2",
     "seedance-2.5",
     "seedance-2.5-flash",
+    "seedance-2.6",
     "flux-3",
     "flux-3.1",
     "gemini-omni-1.2-flash",

@@ -67,17 +67,23 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Must:** upload/pass both references and choose `seedance2` explicitly.
 - **Must NOT:** drop either reference or choose Gemini/Kling without support for the supplied audio reference.
 
-## 10a. A 25-second single take selects Seedance 2.5
+## 10a. A 25-second single take selects Seedance 2.6
 
 - **Query:** "Make one continuous 25-second product demo with sound."
-- **Must:** choose `seedance-2.5` explicitly, the Tier 1 pick for a single take of 16 to 30 seconds, and note it renders at 720p.
+- **Must:** choose `seedance-2.6` explicitly, the Tier 1 pick for a single take of 16 to 30 seconds, and note it renders at 720p by default.
 - **Must NOT:** choose `seedance2` or Veo (capped at 15s), or silently split the request into multiple clips without saying so.
 
-## 10b. More references than Seedance 2.0 allows selects Seedance 2.5
+## 10b. More references than Seedance 2.0 allows selects Seedance 2.6
 
 - **Query:** "Here are 12 product photos and 5 clips — keep every one of them consistent in a 10-second spot."
-- **Must:** choose `seedance-2.5` (up to 30 image, 10 video, and 10 audio references) and pass all supplied references.
+- **Must:** choose `seedance-2.6` (up to 30 image, 10 video, and 10 audio references) and pass all supplied references.
 - **Must NOT:** choose `seedance2` or `minimax-h3` and silently drop references past their 9-image / 3-video caps.
+
+## 10b-2. A Seedance draft stays on Seedance 2.5
+
+- **Query:** "Give me a cheap 480p Seedance 2.6 draft of this first, then we finish it in 4K."
+- **Must:** say that 2.6 has no 480p or Draft mode, offer `--model seedance-2.5 --draft` and its `finalize-draft --resolution 4k`, and wait for a yes before changing the model the user named.
+- **Must NOT:** switch to 2.5 silently, or run 2.6 at 720p and call it a draft.
 
 ## 10c. Explicit MiniMax H3 Max keeps its distinct controls
 
@@ -284,14 +290,14 @@ Each scenario: the request, and what a correct run must and must not do.
 ## An unnamed video model comes from Tier 1
 
 - **Query:** "Make a 20-second single take of a drone flying through a canyon."
-- **Must:** pick `seedance-2.5` (the Tier 1 model for anything past 15 seconds) and pass it explicitly with `--model`.
-- **Must NOT:** pick `wan-3.0`, `flux-3` or another Tier 2 model because it also reaches 20 seconds.
+- **Must:** pick `seedance-2.6` (the Tier 1 model for 16 to 30 seconds) and pass it explicitly with `--model`.
+- **Must NOT:** pick `seedance-2.5`, `wan-3.0`, `flux-3` or another Tier 2 model because it also reaches 20 seconds.
 - **Companion query:** "Same shot, but use Wan 3." Use `wan-3.0`. A model the user names always wins.
 
 ## A talking character speaks from the prompt
 
 - **Query:** "Here is my character. Make her walk into the cafe and say 'Sorry I'm late'."
-- **Must:** use `videodraft generate video` with the image as a start frame or reference and the line written in the prompt, in quotes, on a model that speaks natively (`gemini-omni-1.2-flash`, `seedance-2.5`, `seedance-2`, `kling-3.0` or `kling-o3`).
+- **Must:** use `videodraft generate video` with the image as a start frame or reference and the line written in the prompt, in quotes, on a model that speaks natively (`gemini-omni-1.2-flash`, `seedance-2.6`, `seedance-2`, `kling-3.0` or `kling-o3`).
 - **Must NOT:** generate a silent clip, run `generate voiceover`, and then `avatar lipsync` them together; or send this in-scene shot to `avatar fabric`.
 - **Companion query:** "Dub this finished clip into Spanish with this audio." That is the one job for `videodraft avatar lipsync`.
 

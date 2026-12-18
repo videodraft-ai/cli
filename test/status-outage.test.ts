@@ -347,7 +347,7 @@ describe("a generate command", () => {
 
   it("passes on what the server decided when it took the job", async () => {
     const notes = {
-      model_note: "No model was named, so this runs on seedance-2.5.",
+      model_note: "No model was named, so this runs on seedance-2.6.",
       key_note: "Your Fal key has no Quality setting.",
     };
     const { stderr } = await generate(false, undefined, notes);

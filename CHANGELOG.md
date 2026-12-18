@@ -5,6 +5,78 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-18
+
+### Added
+
+- `generate video --model seedance-2.6` (Seedance 2.6; `seedance26`,
+  `seedance-2-6` and `seedance2.6` also work): 4-30 whole seconds (default 5)
+  or `--auto-duration`, at `--resolution 720p` (default), `1080p` or `4K`, with
+  sound unless you pass `--no-audio`. It takes a prompt with
+  `--ar 16:9|9:16|4:3|3:4|1:1|21:9`; `--start-image` with an optional
+  `--end-image`; or up to 30 `--ref` images, 10 `--ref-video` clips and 10
+  `--ref-audio` clips cited as @Image1, @Video1 and @Audio1. Audio clips work
+  alone. It also takes `--seed`.
+- Seedance 2.6 bills reference video seconds with the output, so `--estimate`
+  takes `--ref-video-seconds`. Without it the quote covers the output only and
+  says so.
+- The CLI refuses 480p, `--draft`, `--quality`, frames beside references, a
+  shape or seed it can't take and `--ar` beside a start image on Seedance 2.6
+  before anything is uploaded or charged. For 480p and drafts the message names
+  `seedance-2.5`.
+
+### Changed
+
+- `generate video` without `--model` runs on Seedance 2.6 where it used to run
+  on 2.5: 16-30 seconds, more than 10 `--ref` images, more than one
+  `--ref-video` without `--video-task generate`, or `--ar 1:1`, `4:3`, `3:4` or
+  `21:9`. It is also the pick when audio clips are the only reference.
+  `--estimate` quotes the same model.
+- `--auto-duration` without `--model` still starts at Wan 3.0. When Wan can't
+  take the other flags (21:9, 4K, more than 10 `--ref` images, an end image
+  alone), the CLI now leaves the model to the server, which picks one that can,
+  instead of refusing. `--estimate` quotes the same model.
+- `generate video --resolution 480p` without `--model` runs on HappyWan, because
+  2.6 has no 480p. With `--seed` it runs on Seedance 2.0, or on 2.5 past 15
+  seconds.
+- The skill lists `seedance-2.6` as Tier 1 in the place `seedance-2.5` held.
+  `seedance-2.5` is now Tier 2: by name, for drafts, or for a 480p take past 15
+  seconds that needs a seed. Gemini Omni 1.2 Flash stays the default.
+- New prices, live once the VideoDraft backend release deploys. Seedance 2.5
+  costs 11, 24, 58 and 93 credits a second at 480p, 720p, 1080p and 4K (it was
+  12, 25, 61 and 102). FLUX 3 image costs 5, 10 and 61 credits at 1K, 2K and 4K
+  whatever the ratio (it was 5-10, 20-24 and 77-82). Seedream 5.5 costs one
+  credit more at 2K.
+- Short reference videos on Seedance 2.0 and 2.5 now bill at least the output
+  length divided by 0.6, like 2.6. `--estimate` with `--ref-video` and no
+  `--ref-video-seconds` says the quote covers the output only.
+- `avatar h3-lipsync` refuses an M4A well over 14.8 seconds before anything is
+  charged. Trim it, or send an MP3 or WAV, which the server cuts for you.
+
+### Fixed
+
+- Seedance 2.5 Flash refuses more than 10 `--ref` images, and `--ar` beside a
+  start image, before anything is uploaded. The server used to refuse them after
+  the upload.
+
+### Compatibility
+
+- Seedance 2.6 needs the VideoDraft backend release that adds it, which deploys
+  separately. Until then the server refuses `--model seedance-2.6` as an unknown
+  model before anything is charged. The clips without `--model` that move to 2.6
+  (the first point under Changed) still run, on Seedance 2.5, or on HappyWan when
+  audio clips are the only reference. Their `--estimate` is refused unless you
+  add that model: `--model seedance-2.5` or `--model happy-wan`. A 480p clip
+  without `--model` also still runs on Seedance 2.5, while `--estimate` quotes
+  HappyWan, which costs less. Name the model until then.
+- Older CLIs keep working against the new backend, which picks the model as
+  above when there is no `--model`. Their `--estimate` without `--model` still
+  quotes Seedance 2.5: a little less than 2.6 costs, and more than HappyWan
+  costs at 480p. With only `--ref-audio` clips they quote HappyWan, which costs
+  much less than the Seedance 2.6 job that runs, so name the model there.
+- The CLI bundled inside an installed VideoDraft macOS app updates with the
+  desktop app; publishing this npm package does not replace that binary.
+
 ## [0.50.0] - 2026-12-17
 
 ### Added
@@ -84,8 +156,7 @@ All notable changes to the `videodraft` CLI. Format loosely follows
   Kling 4.5 Preview drafts. `--resolution` is now optional and defaults to
   `1080p`; `4k` is for Seedance drafts only.
 - `generate video` and `finalize-draft` wait up to 45 minutes for Kling 4.5
-  Preview unless `--wait-timeout` is set, because a 1080p clip can take about
-  40. `videodraft wait` still stops after 10 minutes by default, so pass
+  Preview unless `--wait-timeout` is set, because a 1080p clip can take about 40. `videodraft wait` still stops after 10 minutes by default, so pass
   `--wait-timeout 45m` there.
 - `generate music --estimate` without `--model` quotes the model the server
   will pick: Lyria 4, or Lyria 3.5 with `--ref` images or on your own Fal key.

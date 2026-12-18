@@ -6,7 +6,7 @@ const video = {
   recommended: {
     generation: [
       "gemini-omni-1.2-flash",
-      "seedance-2.5",
+      "seedance-2.6",
       "seedance-2",
       "kling-3.0",
       "kling-o3",
@@ -77,12 +77,20 @@ const video = {
       credit_cost: 80,
     },
     {
-      id: "seedance-2.5",
-      name: "Seedance 2.5",
+      id: "seedance-2.6",
+      name: "Seedance 2.6",
       tier: 1,
       category: "generation",
       tool: "generate_video",
-      credit_cost: 240,
+      credit_cost: 130,
+    },
+    {
+      id: "seedance-2.5",
+      name: "Seedance 2.5",
+      tier: 2,
+      category: "generation",
+      tool: "generate_video",
+      credit_cost: 125,
     },
     {
       id: "minimax-h3-max",
@@ -133,7 +141,7 @@ describe("models table", () => {
     expect(headers).toEqual(["id", "name", "tier", "category", "tool", "cost"]);
     expect(rows.map((row) => row[0])).toEqual([
       "gemini-omni-1.2-flash",
-      "seedance-2.5",
+      "seedance-2.6",
       "seedance-2",
       "kling-3.0",
       "kling-o3",
@@ -142,6 +150,7 @@ describe("models table", () => {
       "google-veo3",
       "google-veo3.1",
       "sora-2",
+      "seedance-2.5",
       // Categories keep their catalog grouping.
       "grok-imagine-video-edit",
       "happy-horse-video-edit",
@@ -153,7 +162,8 @@ describe("models table", () => {
   it("shows each model's tier, blank where the catalog has none", () => {
     const { rows } = modelTable("video", video);
     const tierOf = (id: string) => rows.find((row) => row[0] === id)?.[2];
-    expect(tierOf("seedance-2.5")).toBe("1");
+    expect(tierOf("seedance-2.6")).toBe("1");
+    expect(tierOf("seedance-2.5")).toBe("2");
     expect(tierOf("google-veo3.1")).toBe("2");
     expect(tierOf("topaz-upscale-video")).toBe("");
     expect(rows.find((row) => row[0] === "google-veo3.1")).toEqual([

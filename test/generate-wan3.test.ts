@@ -115,6 +115,54 @@ describe("Wan 3.0 video generation", () => {
     });
   });
 
+  it("leaves the model to the server when Wan 3.0 can't take the other flags", async () => {
+    const many = (count: number) =>
+      Array.from({ length: count }, (_, i) => [
+        "--ref",
+        `https://cdn.example.test/${i}.png`,
+      ]).flat();
+    for (const [flags, priced] of [
+      [["--ar", "21:9"], "seedance-2.6"],
+      [many(12), "seedance-2.6"],
+      [["--end-image", "https://cdn.example.test/end.png"], "happy-wan"],
+      [["--resolution", "4k"], "gemini-omni-1.2-flash"],
+    ] as Array<[string[], string]>) {
+      const auto = ["generate", "video", "a shot", "--auto-duration", ...flags];
+      mocks.callTool.mockClear();
+      await runGenerate([...auto, "--no-wait"]);
+      const [tool, sent] = mocks.callTool.mock.calls.at(-1)!;
+      expect(tool).toBe("generate_video");
+      expect(sent.model).toBeUndefined();
+      expect(sent.auto_duration).toBe(true);
+
+      await runGenerate([...auto, "--estimate"]);
+      expect(mocks.callTool).toHaveBeenLastCalledWith(
+        "get_model_costs",
+        expect.objectContaining({ model_id: priced, auto_duration: true }),
+      );
+    }
+  });
+
+  it("still names Wan 3.0's limit when no model takes the flags", async () => {
+    await expect(
+      runGenerate([
+        ...["generate", "video", "a shot", "--auto-duration", "--no-wait"],
+        ...["--end-image", "https://cdn.example.test/end.png", "--seed", "7"],
+      ]),
+    ).rejects.toThrow("wan-3.0 --end-image requires --start-image");
+    expect(mocks.callTool).not.toHaveBeenCalled();
+  });
+
+  it("says which models take an automatic length", async () => {
+    await expect(
+      runGenerate([
+        ...["generate", "video", "a shot", "--model", "kling-3.0"],
+        "--auto-duration",
+      ]),
+    ).rejects.toThrow(/kling-3\.0 takes no --auto-duration\. .*seedance-2\.6/);
+    expect(mocks.callTool).not.toHaveBeenCalled();
+  });
+
   it("submits first and last frames with auto duration", async () => {
     await runGenerate([
       "generate",

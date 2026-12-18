@@ -305,7 +305,7 @@ export function registerAvatarCommands(program: Command): void {
     )
     .requiredOption(
       "--audio <url|file>",
-      "MP3, WAV, M4A, or AAC speech or song (at least 5s; only the first 14.8s is used)",
+      "MP3, WAV, M4A, or AAC speech or song (at least 5s; only the first 14.8s is used; trim a longer M4A first)",
     )
     .option(
       "--resolution <res>",
