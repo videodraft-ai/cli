@@ -16,6 +16,7 @@ type Extra =
   | "negative"
   /** --no-audio. Gemini runs too, and reports that its clip has sound. */
   | "silent"
+  | "auto length"
   /** No prompt beside a start frame, or beside any media. */
   | "promptless frame"
   | "promptless";
@@ -40,7 +41,9 @@ const GEMINI = "gemini-omni-1.2-flash";
 const SEEDANCE_2 = "seedance-2";
 const KLING_4 = "kling-4.0";
 const VEO = "google-veo3.1";
-const SIX_RATIOS = "16:9 9:16 4:3 3:4 1:1 21:9";
+const WAN_3 = "wan-3.0";
+/** Every ratio Seedance makes, and several other models with it. */
+export const SIX_RATIOS = "16:9 9:16 4:3 3:4 1:1 21:9";
 
 /** Tier 1 in its written order, then the Tier 2 models with jobs of their own. */
 const VIDEO_MODELS: VideoModel[] = [
@@ -51,16 +54,23 @@ const VIDEO_MODELS: VideoModel[] = [
     refs: [10, 1, 0],
     resolutions: "360p 720p 1080p 4k",
     ratios: "16:9 9:16",
-    extras: ["frame ratio", "seed", "negative", "silent", "promptless"],
+    extras: [
+      "frame ratio",
+      "seed",
+      "negative",
+      "silent",
+      "auto length",
+      "promptless",
+    ],
   },
   {
-    id: "seedance-2.5",
+    id: "seedance-2.6",
     seconds: [4, 30],
     media: ["start", "start+end", "refs"],
     refs: [30, 10, 10],
-    resolutions: "480p 720p 1080p 4k",
+    resolutions: "720p 1080p 4k",
     ratios: SIX_RATIOS,
-    extras: ["seed", "negative", "silent"],
+    extras: ["voice alone", "seed", "negative", "silent", "auto length"],
   },
   {
     id: "happy-wan",
@@ -69,7 +79,7 @@ const VIDEO_MODELS: VideoModel[] = [
     refs: [50, 10, 10],
     resolutions: "480p 720p 1080p",
     ratios: `${SIX_RATIOS} auto adaptive`,
-    extras: ["voice alone", "frame ratio", "silent"],
+    extras: ["voice alone", "frame ratio", "silent", "auto length"],
   },
   {
     id: SEEDANCE_2,
@@ -79,7 +89,7 @@ const VIDEO_MODELS: VideoModel[] = [
     resolutions: "480p 720p 1080p 4k",
     qualities: "mini standard fast",
     ratios: SIX_RATIOS,
-    extras: ["frame ratio", "seed", "negative", "silent"],
+    extras: ["frame ratio", "seed", "negative", "silent", "auto length"],
   },
   {
     id: "kling-4.5-preview",
@@ -125,7 +135,7 @@ const VIDEO_MODELS: VideoModel[] = [
     resolutions: "720p 1080p 1440p 2k 2160p 4k",
     qualities: "quality fast",
     ratios: `${SIX_RATIOS} auto 2:1 9:21`,
-    extras: ["voice alone", "frame ratio"],
+    extras: ["voice alone", "frame ratio", "auto length"],
   },
   {
     id: "minimax-h3-max",
@@ -136,6 +146,15 @@ const VIDEO_MODELS: VideoModel[] = [
     ratios: SIX_RATIOS,
     refRatio: "adaptive",
     extras: ["seed"],
+  },
+  {
+    id: "seedance-2.5",
+    seconds: [4, 30],
+    media: ["start", "start+end", "refs"],
+    refs: [30, 10, 10],
+    resolutions: "480p 720p 1080p 4k",
+    ratios: SIX_RATIOS,
+    extras: ["seed", "negative", "silent", "auto length"],
   },
   {
     id: "pixverse-v7",
@@ -167,7 +186,26 @@ const VIDEO_MODELS: VideoModel[] = [
     ratios: "16:9 9:16",
     extras: ["frame ratio", "seed", "negative", "silent"],
   },
+  {
+    // Only a first choice, for an automatic length.
+    id: WAN_3,
+    seconds: [2, 30],
+    media: ["start", "start+end", "refs"],
+    refs: [10, 5, 5, 20],
+    resolutions: "480p 720p 1080p",
+    ratios: "16:9 9:16 4:3 3:4 1:1 adaptive",
+    extras: [
+      "voice alone",
+      "frame ratio",
+      "seed",
+      "silent",
+      "auto length",
+      "promptless",
+    ],
+  },
 ];
+/** Run only as a first choice, never as a stand-in for another model. */
+const FIRST_CHOICE_ONLY = [VEO, WAN_3];
 
 /** The `generate video` flags that decide the model. */
 export interface DefaultVideoFlags {
@@ -182,6 +220,7 @@ export interface DefaultVideoFlags {
   seed?: unknown;
   negative?: string;
   audio?: boolean;
+  autoDuration?: boolean;
   keyframe?: string[];
 }
 
@@ -190,7 +229,8 @@ const modelById = (id: string) =>
 const includes = (list: string | undefined, value: string) =>
   (list ?? "").split(" ").includes(value);
 
-function ratioOf(value: string): string {
+/** The server reads these words as ratios too. */
+export function ratioOf(value: string): string {
   const ratio = value.trim().toLowerCase();
   if (["landscape", "horizontal", "wide"].includes(ratio)) return "16:9";
   if (["portrait", "vertical"].includes(ratio)) return "9:16";
@@ -263,6 +303,9 @@ function accepts(
   if (flags.seed !== undefined && !has("seed")) return false;
   if (flags.negative && !has("negative")) return false;
   if (flags.audio === false && !has("silent")) return false;
+  // Gemini edits a lone reference video, and an edit keeps its source's length.
+  if (flags.autoDuration && (!has("auto length") || (id === GEMINI && videos)))
+    return false;
   // A quote needs no prompt, so only media can stand in for a missing one.
   return (
     hasPrompt ||
@@ -299,7 +342,13 @@ export function defaultVideoModel(
       duration <= 15) ||
     (wantsVeo && Boolean(flags.refVideo?.length));
   const first = modelById(
-    wantsSeedance2 ? SEEDANCE_2 : wantsVeo ? VEO : GEMINI,
+    flags.autoDuration
+      ? WAN_3
+      : wantsSeedance2
+        ? SEEDANCE_2
+        : wantsVeo
+          ? VEO
+          : GEMINI,
   );
   // As the first choice, Seedance 2.0 runs a tier it lacks as its standard.
   const firstFlags =
@@ -314,7 +363,7 @@ export function defaultVideoModel(
   const next = VIDEO_MODELS.find(
     (model) =>
       model !== first &&
-      model.id !== VEO &&
+      !FIRST_CHOICE_ONLY.includes(model.id) &&
       accepts(model, flags, duration, hasPrompt),
   );
   if (next)
@@ -328,4 +377,20 @@ export function defaultVideoModel(
       : "No video model takes all of these flags together. Change one, or name a model with --model to see what it takes.",
     EXIT.USAGE,
   );
+}
+
+/**
+ * Whether --auto-duration without --model runs on another model than Wan 3.0,
+ * its first choice. False when no model takes the flags, so that Wan's own
+ * checks name the problem.
+ */
+export function autoLengthLeavesWan3(
+  flags: DefaultVideoFlags,
+  hasPrompt: boolean,
+): boolean {
+  try {
+    return defaultVideoModel(flags, undefined, hasPrompt).model !== WAN_3;
+  } catch {
+    return false;
+  }
 }

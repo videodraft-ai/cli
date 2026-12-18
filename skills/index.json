@@ -37,8 +37,8 @@
         },
         {
           "path": "references/models.md",
-          "sha256": "ed254b18e36cece1915991d02a7e9a185a4e9a1777932a331897337f2960a90a",
-          "bytes": 82886
+          "sha256": "9d0725e40769726f54893f5c09de09b044bb86b97ac2a97141e733b3a27b1578",
+          "bytes": 86780
         },
         {
           "path": "references/pipeline.md",
@@ -47,8 +47,8 @@
         },
         {
           "path": "SKILL.md",
-          "sha256": "6ce7eea602e9e0cc4ec1ebba8469f867fd4afb9f733c8460fd6a726d669f0e81",
-          "bytes": 77787
+          "sha256": "a6023d68b0f00c15e667bffcffe6ac81ce57415691850eb44e837667059e18d0",
+          "bytes": 79001
         }
       ]
     }

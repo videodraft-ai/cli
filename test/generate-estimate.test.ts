@@ -292,7 +292,7 @@ describe("generate --estimate model selection", () => {
     });
   });
 
-  it("uses Seedance 2.5 when the clip runs past Seedance 2.0's 15s ceiling", async () => {
+  it("uses Seedance 2.6 when the clip runs past Gemini's 15s ceiling", async () => {
     await runGenerate([
       "generate",
       "video",
@@ -304,7 +304,7 @@ describe("generate --estimate model selection", () => {
     ]);
 
     expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
-      model_id: "seedance-2.5",
+      model_id: "seedance-2.6",
       type: "video",
       duration_seconds: 25,
       generate_audio: true,
@@ -328,7 +328,7 @@ describe("generate --estimate model selection", () => {
     });
   });
 
-  it("uses Seedance 2.5 when more image references than Gemini accepts are supplied", async () => {
+  it("uses Seedance 2.6 when more image references than Gemini accepts are supplied", async () => {
     await runGenerate([
       "generate",
       "video",
@@ -341,12 +341,12 @@ describe("generate --estimate model selection", () => {
     ]);
 
     expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
-      model_id: "seedance-2.5",
+      model_id: "seedance-2.6",
       type: "video",
     });
   });
 
-  it("uses Seedance 2.5 when more reference videos than 2.0 accepts are supplied", async () => {
+  it("uses Seedance 2.6 when more reference videos than 2.0 accepts are supplied", async () => {
     await runGenerate([
       "generate",
       "video",
@@ -359,7 +359,7 @@ describe("generate --estimate model selection", () => {
     ]);
 
     expect(mocks.callTool).toHaveBeenCalledWith("get_model_costs", {
-      model_id: "seedance-2.5",
+      model_id: "seedance-2.6",
       type: "video",
     });
   });
@@ -369,10 +369,7 @@ describe("generate --estimate model selection", () => {
       [["--duration", "40"], { model_id: "happy-wan", duration_seconds: 40 }],
       [["--duration", "55"], { model_id: "pixverse-v7", duration_seconds: 55 }],
       [["--end-image", "end.png"], { model_id: "happy-wan" }],
-      [
-        ["--resolution", "480p"],
-        { model_id: "seedance-2.5", resolution: "480p" },
-      ],
+      [["--resolution", "480p"], { model_id: "happy-wan", resolution: "480p" }],
       // A quality only other models have is left out of the quote too.
       [
         ["--quality", "quality", "--duration", "40"],

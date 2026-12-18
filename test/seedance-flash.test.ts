@@ -109,7 +109,7 @@ it.each([
   ["seedance-2", "standard", "4k", 82],
   ["seedance-2", "mini", "480p", 4],
   ["seedance-2", "fast", "720p", 13],
-  ["seedance-2.5", undefined, "4k", 102],
+  ["seedance-2.5", undefined, "4k", 93],
 ] as const)(
   "prints Seedance %s %s %s as one MCP rate",
   async (model, quality, resolution, rate) => {
