@@ -38,11 +38,11 @@ All notable changes to the `videodraft` CLI. Format loosely follows
   price per second, for up to 5 minutes of audio. `--speed`, and `--resolution`
   on both, are still accepted but change nothing on VideoDraft credits or a Fal
   key. `avatar fabric --text` still takes `--resolution 480p|720p`.
-- New prices, live once the VideoDraft backend release deploys. Kling 4.5 Preview
-  costs 6 credits a second for a 480p draft and 23 at 1080p from text or frames
-  (it was 7 and 25), and 7 and 25 with `--ref` images. `avatar render` and
-  `avatar fabric --audio` cost 10 credits a second (they were 20 and 15 at 720p,
-  and 10 and 8 at 480p).
+- New prices, already live. Kling 4.5 Preview costs 6 credits a second for a
+  480p draft and 23 at 1080p from text or frames (it was 7 and 25), and 7 and 25
+  with `--ref` images, which `--estimate` and `costs --ref-images` quote.
+  `avatar render` and `avatar fabric --audio` cost 10 credits a second (they were
+  20 and 15 at 720p, and 10 and 8 at 480p).
 - ElevenLabs Music has one model, `elevenlabs-music-v2.5`. Requests that name
   `elevenlabs-music-v1` run on it at the same price, so they now take `--plan`
   and `--section` too.
@@ -51,23 +51,11 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ### Compatibility
 
-- Seedance 2.6 Flash, Kling 4.5 references and the avatar changes need the
-  VideoDraft backend release that adds them, which deploys separately. Until
-  then:
-  - The server refuses `--model seedance-2.6-flash` as an unknown model before
-    anything is charged.
-  - It also refuses `--ref` on Kling 4.5 Preview before anything is charged,
-    although `--estimate` already gives a price.
-  - A 480p clip with `--seed` or `--negative` and no `--model` still runs, on
-    Seedance 2.0, or on 2.5 past 15 seconds or with more references than 2.0
-    takes. Its `--estimate` is refused, so name `--model seedance-2` or
-    `--model seedance-2.5`. With only `--ref-audio` clips it needs the new
-    backend.
-  - `--speed fast` and `--resolution 480p` still change the price and the size of
-    avatar videos.
-- Older CLIs keep working against the new backend, which picks the model as above
-  when there is no `--model`. Their `--estimate` for those 480p clips still quotes
-  Seedance 2.0 or 2.5, which costs more than the clip will.
+- The VideoDraft backend release that these changes need went live on December
+  24, 2026.
+- Older CLIs keep working. Without `--model`, their `--estimate` for a 480p clip
+  with `--seed` or `--negative` still quotes Seedance 2.0 or 2.5, which costs more
+  than the Seedance 2.6 Flash clip that runs.
 - The CLI bundled inside an installed VideoDraft macOS app updates with the
   desktop app; publishing this npm package does not replace that binary.
 

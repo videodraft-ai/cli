@@ -280,7 +280,7 @@ videodraft costs minimax-h3-max --type video --duration 10 --resolution 768p --r
 videodraft costs flux-3.1 --type video --duration 8 --resolution 1080p --quality fast # add --ref-images 1 (any reference) for the reference rate
 videodraft costs flux-3-max --type video --duration 5 --resolution 720p
 videodraft costs magi-2 --type video --duration 10 # 1080p with audio; references are free
-videodraft costs kling-4.5-preview --type video --duration 10 # 1080p; add --resolution 480p for a draft
+videodraft costs kling-4.5-preview --type video --duration 10 # 1080p; add --resolution 480p for a draft, --ref-images <n> for reference images
 videodraft finalize-draft <draft_id> --estimate # the 1080p final of a finished draft
 videodraft costs kling-4.0 --type video --duration 10 --resolution 1080p --ref-video-seconds 6
 videodraft costs kling-4.0-video-edit --type video --resolution 720p --ref-video-seconds 12 # source length; output matches it

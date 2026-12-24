@@ -116,7 +116,7 @@ export function registerAccountCommands(program: Command): void {
     .addOption(new Option("--no-allow-real-people").hideHelp())
     .option(
       "--ref-images <n>",
-      "input/reference image count including source for Ideogram 4.6; also MiniMax H3 / H3 Max / Grok; FLUX 3.1: any count above 0 (images, videos and audio together) prices its reference rate",
+      "input/reference image count including source for Ideogram 4.6; also MiniMax H3 / H3 Max / Grok / Kling 4.5 Preview; FLUX 3.1: any count above 0 (images, videos and audio together) prices its reference rate",
     )
     .option(
       "--ref-video-seconds <seconds>",

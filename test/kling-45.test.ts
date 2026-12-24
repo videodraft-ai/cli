@@ -226,6 +226,21 @@ describe("generate video --model kling-4.5-preview", () => {
         resolution: "480p",
       }),
     );
+    expect(mocks.callTool.mock.calls[0]![1]).not.toHaveProperty(
+      "reference_image_count",
+    );
+  });
+
+  it("quotes reference images at their own rate", async () => {
+    await kling("@Image1 meets @Image2", ...refs(2), "--estimate");
+    expect(mocks.callTool).toHaveBeenCalledOnce();
+    expect(mocks.callTool).toHaveBeenCalledWith(
+      "get_model_costs",
+      expect.objectContaining({
+        model_id: "kling-4.5-preview",
+        reference_image_count: 2,
+      }),
+    );
   });
 
   it.each([

@@ -2510,7 +2510,7 @@ export function registerGenerateCommands(program: Command): void {
             throw new CliError(
               `${seedance.name} --resolution must be one of ${seedance.resolutions.join(", ")}.${
                 opts.model === SEEDANCE_26_MODEL && resolution === "480p"
-                  ? " Use --model seedance-2.5 for 480p."
+                  ? " Use --model seedance-2.6-flash for 480p."
                   : ""
               }`,
               EXIT.USAGE,
@@ -2714,6 +2714,7 @@ export function registerGenerateCommands(program: Command): void {
             "seedance-2",
             "seedance2",
             SEEDANCE_26_MODEL,
+            SEEDANCE_26_FLASH_MODEL,
             "seedance-2.5",
             "seedance25",
             "seedance25flash",
@@ -3762,7 +3763,9 @@ export function registerGenerateCommands(program: Command): void {
               : 0
             : // H3 Max prices reference images as pooled tokens, so send the
               // count only when there is one; a plain text quote stays clean.
-              estimateModel === "minimax-h3-max"
+              // Kling 4.5 has its own rate for them.
+              estimateModel === "minimax-h3-max" ||
+                estimateModel === KLING_45_MODEL
               ? Array.isArray(opts.ref) && opts.ref.length > 0
                 ? opts.ref.length
                 : undefined

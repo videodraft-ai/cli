@@ -113,7 +113,7 @@ describe("Seedance 2.6 submissions", () => {
 
 describe("Seedance 2.6 limits", () => {
   it.each<[string[], RegExp]>([
-    [["--resolution", "480p"], /Use --model seedance-2\.5 for 480p/],
+    [["--resolution", "480p"], /Use --model seedance-2\.6-flash for 480p/],
     [["--resolution", "1440p"], /must be one of 720p, 1080p, 4k\.$/],
     [["--draft"], /no Draft mode\. .*seedance-2\.5 or kling-4\.5-preview/],
     [["--quality", "fast"], /no quality tiers/],

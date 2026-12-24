@@ -67,6 +67,16 @@ describe("Seedance 2.6 Flash", () => {
     });
   });
 
+  it("takes an automatic length, for a clip and for a quote", async () => {
+    await submit("--auto-duration");
+    expect(sent()).toMatchObject({ model: MODEL, auto_duration: true });
+    await submit("--auto-duration", "--estimate");
+    expect(mocks.callTool).toHaveBeenLastCalledWith(
+      "get_model_costs",
+      expect.objectContaining({ model_id: MODEL, auto_duration: true }),
+    );
+  });
+
   it("takes 10 images, 5 videos and 5 audio clips", async () => {
     await submit(
       ...many("--ref", 10),
