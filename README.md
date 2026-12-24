@@ -171,7 +171,7 @@ videodraft produce <project> --mode full_video   # one Seedance video per scene
 videodraft export <project> --download final.mp4
 ```
 
-Seedance 2.0, 2.5 and 2.6 have one price per quality and resolution. The project
+Seedance 2.0, 2.5, 2.6 and 2.6 Flash have one price per quality and resolution. The project
 pipeline defaults to Seedance 2.0 Mini.
 
 ## Commands
@@ -300,16 +300,28 @@ FLUX 3 image (`flux-3-image`, separate from `flux-3-max` video) is Tier 2. It ge
 - **Frames**: `--start-image` with an optional `--end-image`. The clip follows the start image's shape, so there is no `--ar`.
 - **References**: up to 30 `--ref` images, 10 `--ref-video` clips and 10 `--ref-audio` clips, 50 in total, cited as @Image1, @Video1 and @Audio1 in the order you pass them. Audio clips work alone. Each video or audio clip is 2-30 seconds, 30 seconds combined per type.
 
-Reference videos are billed by their length along with the output, so add `--ref-video-seconds` to `--estimate`. It takes `--seed`, but no 480p, `--draft` or `--quality`. For a 480p clip or a draft, use `--model seedance-2.5`.
+Reference videos are billed by their length along with the output, so add `--ref-video-seconds` to `--estimate`. It takes `--seed`, but no 480p, `--draft` or `--quality`. For a 480p clip use Seedance 2.6 Flash, and for a draft `--model seedance-2.5`.
 
 ```bash
 videodraft generate video "One unbroken shot: a chef plates a dessert, then carries it through a crowded dining room" --model seedance-2.6 --duration 20 --resolution 1080p --estimate
 videodraft generate video '@Image1 stops at a stall in @Video1 and says, in the voice of @Audio1, "Two, please."' --model seedance-2.6 --ref woman.png --ref-video market.mp4 --ref-audio voice.mp3 --ref-video-seconds 6 --duration 10 --estimate
 ```
 
+### Seedance 2.6 Flash video
+
+`seedance-2.6-flash` is the low-cost Seedance 2.6: the same modes, lengths, sound, `--auto-duration` and `--seed`, at 480p, 720p (default) or 1080p for 6/11/21 credits per second. Until January 14, 2027, 16:00 UTC it is 20% off, at 5/9/17. It takes up to 10 `--ref` images, 5 `--ref-video` clips and 5 `--ref-audio` clips, 20 in total, and has no 4K, `--draft` or `--quality`. A job the provider fails is refunded. It also runs on your own Fal, Pika, Atlas Cloud or Higgsfield key, at 720p and 1080p.
+
+```bash
+videodraft generate video "A paper lantern drifts over a night market, crowd murmur below" --model seedance-2.6-flash --duration 12 --resolution 480p --estimate
+```
+
 ### Kling 4.5 Preview video
 
-`kling-4.5-preview` is Kling's newest model and the Tier 1 Kling for a prompt, or a start frame with an optional end frame. It makes one take of 3-45 whole seconds (default 5) with audio always on. Text to video takes `--ar 16:9` (default), `9:16`, `1:1`, `4:3`, `3:4` or `21:9`. Image to video takes `--start-image` with an optional `--end-image`; an end image alone is refused. The clip follows the shape of the start frame, so there is no `--ar`, and the prompt is optional. It can name the frames as `@image_1` (start) and `@image_2` (end). `--resolution` is `1080p` (default) or `480p`. It has no references, elements, voices, `--segment`, seed, negative prompt, `--quality` or `--no-audio`. Use Kling 3.0 or O3 for elements, voices, multi-prompt shots, silent clips or 4K. It runs on VideoDraft credits or your own Fal, Atlas Cloud, Pika or Higgsfield key.
+`kling-4.5-preview` is Kling's newest model and the Tier 1 Kling for a prompt, a start frame with an optional end frame, or up to 9 reference images. It makes one take of 3-45 whole seconds (default 5) with audio always on. Text to video takes `--ar 16:9` (default), `9:16`, `1:1`, `4:3`, `3:4` or `21:9`. Image to video takes `--start-image` with an optional `--end-image`; an end image alone is refused. The clip follows the shape of the start frame, so there is no `--ar`, and the prompt is optional. It can name the frames as `@image_1` (start) and `@image_2` (end). Reference to video takes 1-9 `--ref` images and a prompt that cites them as `@Image1`, `@Image2` in order, with `--ar` as in text to video; frames and `--ref` images can't be combined. `--resolution` is `1080p` (default) or `480p`. It has no `--ref-video`, `--ref-audio`, elements, voices, `--segment`, seed, negative prompt, `--quality` or `--no-audio`. Use Kling 3.0 or O3 for elements, voices, multi-prompt shots, silent clips or 4K. It runs on VideoDraft credits or your own Fal, Atlas Cloud, Pika or Higgsfield key. `--ref` images need VideoDraft credits or a Fal key.
+
+```bash
+videodraft generate video "@Image1 unboxes the headphones from @Image2 at a sunlit desk" --model kling-4.5-preview --ref woman.jpg --ref headphones.jpg --ar 9:16 --duration 8
+```
 
 Every 480p clip is a draft (`--draft` means the same as `--resolution 480p`). Kling keeps it for about an hour, and until then you can render it at 1080p with the same length, motion and composition:
 

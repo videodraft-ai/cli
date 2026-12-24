@@ -5,6 +5,60 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-24
+
+### Added
+
+- `generate video --model seedance-2.6-flash` (Seedance 2.6 Flash;
+  `seedance26flash`, `seedance-2-6-flash` and `seedance2.6-flash` also work): the
+  low-cost Seedance 2.6. 4-30 whole seconds (default 5) or `--auto-duration` at
+  `--resolution 480p`, `720p` (default) or `1080p`, with sound unless you pass
+  `--no-audio`. It takes a prompt, a start image with an optional end image, or
+  up to 10 `--ref` images, 5 `--ref-video` clips and 5 `--ref-audio` clips. It
+  costs 5, 9 and 17 credits a second until January 14, 2027, 16:00 UTC, then 6,
+  11 and 21. Your own Fal, Pika, Atlas Cloud or Higgsfield key runs it at 720p
+  and 1080p.
+- The CLI refuses 4K, `--draft`, `--quality` and too many references on Seedance
+  2.6 Flash before anything is uploaded or charged.
+- `generate video --model kling-4.5-preview` takes 1-9 `--ref` images of people,
+  products or places, with a prompt that cites them as @Image1, @Image2 in order
+  and the same `--ar` choices as text to video. References can't be combined with
+  `--start-image` or `--end-image`, and need VideoDraft credits or a Fal key.
+- `storage` shows how much your cloud workspaces use.
+
+### Changed
+
+- Without `--model`, a 480p clip of 4-30 seconds with `--seed` or `--negative`
+  runs on Seedance 2.6 Flash instead of Seedance 2.0 or 2.5, and `--estimate`
+  quotes it. More than 10 `--ref` images or 5 `--ref-video` clips still go to
+  Seedance 2.5.
+- The skill lists Seedance 2.6 Flash as Tier 1 after HappyWan. Gemini Omni 1.2
+  Flash stays the default.
+- `avatar render` and `avatar fabric --audio` always make 720p video at one
+  price per second, for up to 5 minutes of audio. `--speed`, and `--resolution`
+  on both, are still accepted but change nothing on VideoDraft credits or a Fal
+  key. `avatar fabric --text` still takes `--resolution 480p|720p`.
+- New prices, already live. Kling 4.5 Preview costs 6 credits a second for a
+  480p draft and 23 at 1080p from text or frames (it was 7 and 25), and 7 and 25
+  with `--ref` images, which `--estimate` and `costs --ref-images` quote.
+  `avatar render` and `avatar fabric --audio` cost 10 credits a second (they were
+  20 and 15 at 720p, and 10 and 8 at 480p).
+- ElevenLabs Music has one model, `elevenlabs-music-v2.5`. Requests that name
+  `elevenlabs-music-v1` run on it at the same price, so they now take `--plan`
+  and `--section` too.
+- The help and the skill no longer name OpenAI voices. Old `openai-*` voice IDs
+  still work and speak in a similar ElevenLabs voice.
+
+### Compatibility
+
+- The VideoDraft backend release that these changes need went live on December
+  24, 2026.
+- Older CLIs keep working. Without `--model`, their `--estimate` for a 480p clip
+  with `--seed` or `--negative` still quotes Seedance 2.0 or 2.5, which costs more
+  than the Seedance 2.6 Flash clip that runs.
+- The CLI bundled inside an installed VideoDraft macOS app updates with the
+  desktop app; publishing this npm package does not replace that binary.
+
 ## [0.51.0] - 2026-12-18
 
 ### Added

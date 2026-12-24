@@ -80,18 +80,14 @@ const LYRIA_REFERENCE_AUDIO = {
   extensions: [".mp3", ".wav"],
   maxMegabytes: 70,
 };
-/** "elevenlabs-music" is the pre-versioning alias for v2.5. */
-const ELEVENLABS_MUSIC_MODELS = [
-  "elevenlabs-music-v2.5",
-  "elevenlabs-music-v1",
-  "elevenlabs-music",
-];
-const ELEVENLABS_MUSIC_V1 = "elevenlabs-music-v1";
+const ELEVENLABS_MUSIC_MODELS = ["elevenlabs-music-v2.5"];
+/** Older ids, still accepted. The server runs them on v2.5. */
+const ELEVENLABS_MUSIC_OLD_MODELS = ["elevenlabs-music", "elevenlabs-music-v1"];
 const MUSIC_REFERENCE_STRENGTHS = ["low", "medium", "high", "xhigh"];
 /**
  * ElevenLabs TTS modes. Every ElevenLabs voice runs on Eleven v4: standard is
  * the default (best quality), turbo is Eleven v4 Turbo (faster, half the
- * price). Google, OpenAI and cloned custom-* voices ignore the mode.
+ * price). Google and cloned custom-* voices ignore the mode.
  */
 export const VOICEOVER_MODES = ["standard", "turbo"] as const;
 export type VoiceoverMode = (typeof VOICEOVER_MODES)[number];
@@ -604,10 +600,10 @@ export function kling4EditTier(
 }
 
 /**
- * Kling 4.5 Preview: a prompt, or a --start-image with an optional --end-image,
- * at 1080p or as a 480p draft that finalize-draft renders at 1080p. It is its
- * own model, not a Kling 4.0 tier: it takes no references, elements, voices or
- * --segment shots. Mirrors app/config/kling-45.ts.
+ * Kling 4.5 Preview: a prompt, a --start-image with an optional --end-image, or
+ * up to 9 --ref images, at 1080p or as a 480p draft that finalize-draft renders
+ * at 1080p. It is its own model, not a Kling 4.0 tier: it takes no reference
+ * videos, elements, voices or --segment shots. Mirrors app/config/kling-45.ts.
  */
 export const KLING_45_MODEL = "kling-4.5-preview";
 const KLING_45_ALIASES = [
@@ -629,6 +625,7 @@ export const KLING_45_ASPECT_RATIOS = [
 export const KLING_45_LIMITS = {
   minSeconds: 3,
   maxSeconds: 45,
+  images: 9,
   /** A prompt may use its share of both counts, up to one in total. */
   englishChars: 52_000,
   otherChars: 22_000,
@@ -913,6 +910,13 @@ export function normalizePixverseV7CliResolution(
 /** Seedance 2.6: 4-30 s with sound at 720p, 1080p or 4K. */
 const SEEDANCE_26_MODEL = "seedance-2.6";
 const SEEDANCE_26_ALIASES = ["seedance26", "seedance-2-6", "seedance2.6"];
+/** Seedance 2.6 Flash: 4-30 s with sound at 480p, 720p or 1080p. */
+const SEEDANCE_26_FLASH_MODEL = "seedance-2.6-flash";
+const SEEDANCE_26_FLASH_ALIASES = [
+  "seedance26flash",
+  "seedance-2-6-flash",
+  "seedance2.6-flash",
+];
 
 /**
  * Seedance models whose limits are checked here, so a request they can't take
@@ -934,6 +938,13 @@ const SEEDANCE_LIMITS: Record<
     images: 30,
     videos: 10,
     audios: 10,
+  },
+  [SEEDANCE_26_FLASH_MODEL]: {
+    name: "Seedance 2.6 Flash",
+    resolutions: ["480p", "720p", "1080p"],
+    images: 10,
+    videos: 5,
+    audios: 5,
   },
   "seedance-2.5-flash": {
     name: "Seedance 2.5 Flash",
@@ -964,6 +975,7 @@ function refVideoSecondsWindow(model: string | undefined): number | null {
     case HAPPY_WAN_PRIME_MODEL:
       return HAPPY_WAN_LIMITS.maxInputVideoSeconds;
     case SEEDANCE_26_MODEL:
+    case SEEDANCE_26_FLASH_MODEL:
     case "seedance-2.5-flash":
     case "seedance-2.5":
     case MAGI_2_MODEL:
@@ -1701,7 +1713,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--resolution <res>",
-      'e.g. "360p", "720p", "1080p", "2K", "4K" (Seedance 2.6: 720p, 1080p or 4K; Kling 4.5 Preview: 480p, which is a draft, or 1080p; FLUX 3.1: 720p, 1080p, 1440p or 2160p/4k; PixVerse V7: 480p, 720p, 1080p or 2K; Muse Video 2: 720p only)',
+      'e.g. "360p", "720p", "1080p", "2K", "4K" (Seedance 2.6: 720p, 1080p or 4K; Seedance 2.6 Flash: 480p, 720p or 1080p; Kling 4.5 Preview: 480p, which is a draft, or 1080p; FLUX 3.1: 720p, 1080p, 1440p or 2160p/4k; PixVerse V7: 480p, 720p, 1080p or 2K; Muse Video 2: 720p only)',
     )
     .option(
       "--quality <tier>",
@@ -1848,9 +1860,15 @@ export function registerGenerateCommands(program: Command): void {
       if (isKling45Request) opts.model = KLING_45_MODEL;
       if (SEEDANCE_26_ALIASES.includes(opts.model))
         opts.model = SEEDANCE_26_MODEL;
-      if (opts.draft && opts.model === SEEDANCE_26_MODEL)
+      if (SEEDANCE_26_FLASH_ALIASES.includes(opts.model))
+        opts.model = SEEDANCE_26_FLASH_MODEL;
+      if (
+        opts.draft &&
+        (opts.model === SEEDANCE_26_MODEL ||
+          opts.model === SEEDANCE_26_FLASH_MODEL)
+      )
         throw new CliError(
-          "Seedance 2.6 has no Draft mode. Use --draft with --model seedance-2.5 or kling-4.5-preview.",
+          `${SEEDANCE_LIMITS[opts.model]!.name} has no Draft mode. Use --draft with --model seedance-2.5 or kling-4.5-preview.`,
           EXIT.USAGE,
         );
       if (
@@ -2155,8 +2173,8 @@ export function registerGenerateCommands(program: Command): void {
           );
       }
       if (isKling45Request) {
+        const references: number = opts.ref?.length ?? 0;
         const unsupported = [
-          (opts.ref?.length ?? 0) > 0 ? "--ref" : null,
           (opts.refVideo?.length ?? 0) > 0 ? "--ref-video" : null,
           (opts.refAudio?.length ?? 0) > 0 ? "--ref-audio" : null,
           (opts.element?.length ?? 0) > 0 ? "--element" : null,
@@ -2173,7 +2191,33 @@ export function registerGenerateCommands(program: Command): void {
         ].filter((flag): flag is string => flag !== null);
         if (unsupported.length > 0)
           throw new CliError(
-            `Kling 4.5 Preview does not support ${unsupported.join(", ")}. It takes a prompt, or --start-image with an optional --end-image, and its audio is always on. Use --model kling-3.0 or kling-o3 for elements, voices, --segment shots or silent clips, and seedance-2.6 for references.`,
+            `Kling 4.5 Preview does not support ${unsupported.join(", ")}. It takes a prompt, --start-image with an optional --end-image, or up to 9 --ref images, and its audio is always on. Use --model kling-3.0 or kling-o3 for elements, voices, --segment shots or silent clips, and seedance-2.6 for reference videos and audio.`,
+            EXIT.USAGE,
+          );
+        if (references > 0 && (opts.startImage || opts.endImage))
+          throw new CliError(
+            "Kling 4.5 Preview takes --start-image and --end-image, or --ref images, not both. Remove one kind.",
+            EXIT.USAGE,
+          );
+        if (references > KLING_45_LIMITS.images)
+          throw new CliError(
+            `Kling 4.5 Preview takes at most 9 --ref images; got ${references}. Use --model seedance-2.6 for up to 30.`,
+            EXIT.USAGE,
+          );
+        if (references > 0 && !prompt.trim())
+          throw new CliError(
+            "Kling 4.5 Preview needs a prompt with --ref images. Cite them as @Image1, @Image2.",
+            EXIT.USAGE,
+          );
+        const missing = references
+          ? (prompt.match(/@image_?\d+/gi) ?? []).filter((citation) => {
+              const number = Number(citation.replace(/\D/g, ""));
+              return number < 1 || number > references;
+            })
+          : [];
+        if (missing.length > 0)
+          throw new CliError(
+            `The prompt cites ${Array.from(new Set(missing)).join(", ")}, but there ${references === 1 ? "is 1 --ref image" : `are ${references} --ref images`}. Add the image or fix the citation.`,
             EXIT.USAGE,
           );
         if (opts.endImage && !opts.startImage)
@@ -2466,7 +2510,7 @@ export function registerGenerateCommands(program: Command): void {
             throw new CliError(
               `${seedance.name} --resolution must be one of ${seedance.resolutions.join(", ")}.${
                 opts.model === SEEDANCE_26_MODEL && resolution === "480p"
-                  ? " Use --model seedance-2.5 for 480p."
+                  ? " Use --model seedance-2.6-flash for 480p."
                   : ""
               }`,
               EXIT.USAGE,
@@ -2670,6 +2714,7 @@ export function registerGenerateCommands(program: Command): void {
             "seedance-2",
             "seedance2",
             SEEDANCE_26_MODEL,
+            SEEDANCE_26_FLASH_MODEL,
             "seedance-2.5",
             "seedance25",
             "seedance25flash",
@@ -3718,7 +3763,9 @@ export function registerGenerateCommands(program: Command): void {
               : 0
             : // H3 Max prices reference images as pooled tokens, so send the
               // count only when there is one; a plain text quote stays clean.
-              estimateModel === "minimax-h3-max"
+              // Kling 4.5 has its own rate for them.
+              estimateModel === "minimax-h3-max" ||
+                estimateModel === KLING_45_MODEL
               ? Array.isArray(opts.ref) && opts.ref.length > 0
                 ? opts.ref.length
                 : undefined
@@ -4549,7 +4596,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--mode <standard|turbo>",
-      "ElevenLabs voices only: standard (default; Eleven v4, best quality) | turbo (Eleven v4 Turbo, faster and cheaper). Google, OpenAI and cloned custom-* voices ignore it",
+      "ElevenLabs voices only: standard (default; Eleven v4, best quality) | turbo (Eleven v4 Turbo, faster and cheaper). Google and cloned custom-* voices ignore it",
     )
     .option("--language <bcp47>", 'target language, default "en"')
     .option("--project <id>", "attach to a project")
@@ -4607,7 +4654,7 @@ export function registerGenerateCommands(program: Command): void {
     )
     .option(
       "--model <id>",
-      "omit for the server default (lyria-4; lyria-3.5 with --ref images or on your own Fal key) | lyria-4 | lyria-3.5 | lyria-3-clip-preview (fixed 30s) | lyria-3-pro-preview (legacy) | elevenlabs-music-v2.5 | elevenlabs-music-v1 (elevenlabs-music means v2.5)",
+      "omit for the server default (lyria-4; lyria-3.5 with --ref images or on your own Fal key) | lyria-4 | lyria-3.5 | lyria-3-clip-preview (fixed 30s) | lyria-3-pro-preview (legacy) | elevenlabs-music-v2.5",
     )
     .option(
       "--edit <generation_id>",
@@ -4650,7 +4697,7 @@ export function registerGenerateCommands(program: Command): void {
     .option("--seed <n>", "ElevenLabs v2.5 plan: random seed (0-4294967295)")
     .option(
       "--format <output_format>",
-      "Lyria 4: mp3 (default) or wav. ElevenLabs: e.g. mp3_48000_192 (v2.5 default), mp3_44100_128 (v1 default), opus_48000_128, pcm_44100 (WAV)",
+      "Lyria 4: mp3 (default) or wav. ElevenLabs: e.g. mp3_48000_192 (default), mp3_44100_128, opus_48000_128, pcm_44100 (WAV)",
     )
     .option(
       "--idempotency-key <uuid>",
@@ -4707,7 +4754,9 @@ export function registerGenerateCommands(program: Command): void {
       // and the checks below use the model it picks.
       const musicModel =
         requestedModel ?? (hasImages ? LYRIA_FALLBACK_MODEL : LYRIA_4_MODEL);
-      const isElevenMusic = ELEVENLABS_MUSIC_MODELS.includes(musicModel);
+      const isElevenMusic =
+        ELEVENLABS_MUSIC_MODELS.includes(musicModel) ||
+        ELEVENLABS_MUSIC_OLD_MODELS.includes(musicModel);
       const prompt = (promptWords ?? []).join(" ").trim();
       const elevenOnlyFlags = [
         ["--plan", opts.plan],
@@ -4793,12 +4842,6 @@ export function registerGenerateCommands(program: Command): void {
         if (opts.edit !== undefined) {
           throw new CliError(
             "Only songs made with Lyria 4 can be edited. Use --edit without --plan or --section, and with --model lyria-4 or no --model.",
-            EXIT.USAGE,
-          );
-        }
-        if (usesPlan && musicModel === ELEVENLABS_MUSIC_V1) {
-          throw new CliError(
-            "Composition plans need elevenlabs-music-v2.5; v1 only takes a prompt.",
             EXIT.USAGE,
           );
         }

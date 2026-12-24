@@ -113,7 +113,7 @@ describe("Seedance 2.6 submissions", () => {
 
 describe("Seedance 2.6 limits", () => {
   it.each<[string[], RegExp]>([
-    [["--resolution", "480p"], /Use --model seedance-2\.5 for 480p/],
+    [["--resolution", "480p"], /Use --model seedance-2\.6-flash for 480p/],
     [["--resolution", "1440p"], /must be one of 720p, 1080p, 4k\.$/],
     [["--draft"], /no Draft mode\. .*seedance-2\.5 or kling-4\.5-preview/],
     [["--quality", "fast"], /no quality tiers/],
@@ -205,10 +205,10 @@ describe("Seedance 2.6 quotes", () => {
     ["seedance-2.6", ["--duration", "30", "--resolution", "1080p"]],
     ["seedance-2.6", many("--ref", 11)],
     ["seedance-2.6", ["--ref-audio", "voice.mp3"]],
-    // 2.6 has no 480p: the next Tier 1 model makes it, and 2.5 what that can't.
+    // 2.6 has no 480p: the next Tier 1 model makes it, 2.6 Flash with a seed.
     ["happy-wan", ["--duration", "20", "--resolution", "480p"]],
     [
-      "seedance-2.5",
+      "seedance-2.6-flash",
       ["--duration", "20", "--resolution", "480p", "--seed", "7"],
     ],
   ])("quotes %s without --model for %j", async (model, flags) => {

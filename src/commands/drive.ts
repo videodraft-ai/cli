@@ -1259,6 +1259,10 @@ export function registerDriveCommands(program: Command): void {
           ["Exports", formatBytes(Number(t.export_bytes ?? 0))],
           ["Cloud sessions", formatBytes(Number(t.session_bytes ?? 0))],
           [
+            "Cloud workspaces",
+            t.cloud_bytes ? formatBytes(Number(t.cloud_bytes)) : "",
+          ],
+          [
             "Counted",
             t.counted_at
               ? String(t.counted_at).slice(0, 16).replace("T", " ")

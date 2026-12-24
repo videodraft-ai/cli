@@ -60,6 +60,13 @@ import { localDeadline } from "../src/core/kling-draft.js";
 
 const START = "https://example.com/start.png";
 const END = "https://example.com/end.png";
+const REFS = Array.from(
+  { length: 10 },
+  (_, index) => `https://example.com/ref${index + 1}.png`,
+);
+/** `--ref` once for each of the first `count` pictures. */
+const refs = (count: number) =>
+  REFS.slice(0, count).flatMap((url) => ["--ref", url]);
 const DRAFT = "1f0a7a52-6f0e-4d57-9d0e-0a8f0c1b2d3e";
 const FINAL = "2f0a7a52-6f0e-4d57-9d0e-0a8f0c1b2d3e";
 
@@ -139,6 +146,18 @@ describe("generate video --model kling-4.5-preview", () => {
     });
   });
 
+  it("sends up to 9 reference images", async () => {
+    const prompt = "@Image1 meets @Image9";
+    await kling(prompt, ...refs(9), "--ar", "9:16", "--no-wait");
+    expect(mocks.callTool).toHaveBeenCalledOnce();
+    expect(mocks.callTool).toHaveBeenCalledWith("generate_video", {
+      prompt,
+      model: "kling-4.5-preview",
+      aspect_ratio: "9:16",
+      reference_images: REFS.slice(0, 9),
+    });
+  });
+
   it("uploads a local end frame", async () => {
     const uploaded = "https://cdn.example.test/end.png";
     mocks.upload.mockResolvedValue({ url: uploaded });
@@ -207,10 +226,24 @@ describe("generate video --model kling-4.5-preview", () => {
         resolution: "480p",
       }),
     );
+    expect(mocks.callTool.mock.calls[0]![1]).not.toHaveProperty(
+      "reference_image_count",
+    );
+  });
+
+  it("quotes reference images at their own rate", async () => {
+    await kling("@Image1 meets @Image2", ...refs(2), "--estimate");
+    expect(mocks.callTool).toHaveBeenCalledOnce();
+    expect(mocks.callTool).toHaveBeenCalledWith(
+      "get_model_costs",
+      expect.objectContaining({
+        model_id: "kling-4.5-preview",
+        reference_image_count: 2,
+      }),
+    );
   });
 
   it.each([
-    ["--ref", START],
     ["--ref-video", "https://example.com/move.mp4"],
     ["--ref-audio", "https://example.com/voice.mp3"],
     ["--element", '{"video_url":"https://example.com/actor.mp4"}'],
@@ -251,6 +284,11 @@ describe("generate video --model kling-4.5-preview", () => {
     [["A boat", "--source-video", "a.mp4"], /--source-video/],
     [["A boat", "--cfg-scale", "0.5"], /--cfg-scale requires/],
     [["--duration", "5"], /Provide a prompt/],
+    [["A boat", ...refs(10)], /at most 9 --ref images; got 10/],
+    [["A boat", ...refs(1), "--start-image", START], /not both/],
+    [["A boat", ...refs(1), "--end-image", END], /not both/],
+    [refs(1), /prompt/],
+    [["@Image3 waves", ...refs(2)], /cites @Image3, but there are 2/],
   ])("refuses %j before calling the server", async (args, message) => {
     await expect(kling(...args)).rejects.toThrow(message);
     expect(mocks.callTool).not.toHaveBeenCalled();
