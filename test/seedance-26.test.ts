@@ -205,10 +205,10 @@ describe("Seedance 2.6 quotes", () => {
     ["seedance-2.6", ["--duration", "30", "--resolution", "1080p"]],
     ["seedance-2.6", many("--ref", 11)],
     ["seedance-2.6", ["--ref-audio", "voice.mp3"]],
-    // 2.6 has no 480p: the next Tier 1 model makes it, and 2.5 what that can't.
+    // 2.6 has no 480p: the next Tier 1 model makes it, 2.6 Flash with a seed.
     ["happy-wan", ["--duration", "20", "--resolution", "480p"]],
     [
-      "seedance-2.5",
+      "seedance-2.6-flash",
       ["--duration", "20", "--resolution", "480p", "--seed", "7"],
     ],
   ])("quotes %s without --model for %j", async (model, flags) => {

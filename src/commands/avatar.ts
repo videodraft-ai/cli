@@ -100,8 +100,14 @@ export function registerAvatarCommands(program: Command): void {
       "--voice-description <text>",
       "text-mode voice direction, for example a warm British narrator",
     )
-    .option("--speed <mode>", 'audio mode: "normal" or "fast" (default normal)')
-    .option("--resolution <res>", '"480p" or "720p" (default 720p)')
+    .option(
+      "--speed <mode>",
+      "still accepted, but audio mode now has one speed and one price",
+    )
+    .option(
+      "--resolution <res>",
+      'text mode: "480p" or "720p" (default 720p); audio mode is always 720p',
+    )
     .option(
       "--audio-duration <seconds>",
       "optional estimate hint; server verifies MCP billing duration",
@@ -410,7 +416,10 @@ export function registerAvatarCommands(program: Command): void {
     .description(
       "Render an avatar video with VEED Fabric (spends credits; waits by default)",
     )
-    .option("--resolution <res>", '"480p" | "720p" (default 720p)')
+    .option(
+      "--resolution <res>",
+      "still accepted, but every render is 720p at the same price",
+    )
     .option("--no-wait", "queue the render and return immediately")
     .action(async function (this: Command, avatarVideoId: string) {
       const ctx = buildContext(this);

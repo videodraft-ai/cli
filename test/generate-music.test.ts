@@ -164,33 +164,36 @@ describe("generate music", () => {
     vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   });
 
-  it("sends an ElevenLabs prompt with a retry-safe idempotency key", async () => {
-    await runGenerate([
-      "generate",
-      "music",
-      "an",
-      "upbeat",
-      "pop",
-      "song",
-      "--model",
-      "elevenlabs-music",
-      "--length",
-      "45",
-      "--instrumental",
-      "--format",
-      "mp3_44100_192",
-    ]);
+  it.each(["elevenlabs-music", "elevenlabs-music-v1"])(
+    "sends an ElevenLabs prompt with a retry-safe idempotency key (%s)",
+    async (model) => {
+      await runGenerate([
+        "generate",
+        "music",
+        "an",
+        "upbeat",
+        "pop",
+        "song",
+        "--model",
+        model,
+        "--length",
+        "45",
+        "--instrumental",
+        "--format",
+        "mp3_44100_192",
+      ]);
 
-    expect(mocks.callTool).toHaveBeenCalledOnce();
-    expect(mocks.callTool).toHaveBeenCalledWith("generate_music", {
-      prompt: "an upbeat pop song",
-      model: "elevenlabs-music",
-      length_seconds: 45,
-      force_instrumental: true,
-      output_format: "mp3_44100_192",
-      idempotency_key: expect.stringMatching(UUID),
-    });
-  });
+      expect(mocks.callTool).toHaveBeenCalledOnce();
+      expect(mocks.callTool).toHaveBeenCalledWith("generate_music", {
+        prompt: "an upbeat pop song",
+        model,
+        length_seconds: 45,
+        force_instrumental: true,
+        output_format: "mp3_44100_192",
+        idempotency_key: expect.stringMatching(UUID),
+      });
+    },
+  );
 
   it("builds a v2.5 composition plan from sections with a style reference", async () => {
     await runGenerate([
@@ -827,10 +830,6 @@ describe("generate music", () => {
 
   it.each([
     [["calm", "--format", "mp3_44100_128"], /only work with ElevenLabs Music/],
-    [
-      ["--model", "elevenlabs-music-v1", "--section", "10|pop|[Intro]"],
-      /need elevenlabs-music-v2.5/,
-    ],
     [
       [
         "song",

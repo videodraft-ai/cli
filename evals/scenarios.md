@@ -79,6 +79,13 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Must:** choose `seedance-2.6` (up to 30 image, 10 video, and 10 audio references) and pass all supplied references.
 - **Must NOT:** choose `seedance2` or `minimax-h3` and silently drop references past their 9-image / 3-video caps.
 
+## 10a-2. A low-cost Seedance clip uses Seedance 2.6 Flash
+
+- **Query:** "Make a cheap 20-second 480p Seedance clip of a lantern drifting over a night market."
+- **Must:** run `videodraft generate video "<prompt>" --model seedance-2.6-flash --duration 20 --resolution 480p`, quoted first with `--estimate`.
+- **Must NOT:** pass `--draft`, `--quality` or 4K, treat it as a quality setting of `seedance-2.6`, or fall back to `seedance-2.5-flash`, which is older and Tier 2.
+- **Companion query:** "Now the same shot in 4K." Switch to `--model seedance-2.6`, say that it costs much more per second, and quote it first.
+
 ## 10b-2. A Seedance draft stays on Seedance 2.5
 
 - **Query:** "Give me a cheap 480p Seedance 2.6 draft of this first, then we finish it in 4K."
@@ -234,13 +241,13 @@ Each scenario: the request, and what a correct run must and must not do.
 
 - **Query:** "Make a 45-second synthwave song with a female singer and lyrics about neon rain."
 - **Must:** run `videodraft generate music "..." --model elevenlabs-music-v2.5 --length 45` and quote the cost with that model first.
-- **Must NOT:** promise exact duration from Lyria, or choose `elevenlabs-music-v1` unless the user asks for v1 by name. Lyria 4 supports vocals and is preferred for songs of about 45 seconds and up when exact timing is not required.
+- **Must NOT:** promise exact duration from Lyria, or name `elevenlabs-music-v1`, which is retired and runs on v2.5. Lyria 4 supports vocals and is preferred for songs of about 45 seconds and up when exact timing is not required.
 
 ## 31. A song built section by section uses a composition plan
 
 - **Query:** "Write a one-minute pop song: a 10-second intro, a verse with these lyrics, then a big chorus. Match the feel of this reference clip."
 - **Must:** build the song with repeatable `--section` (or `--plan`), which picks `elevenlabs-music-v2.5` without `--model`; add the clip with `--ref-audio`; quote the plan's total with `--estimate` before generating. Keep each section within 3-120 seconds and the song within 300 seconds.
-- **Must NOT:** send a prompt, `--length` or `--instrumental` together with a plan, use `elevenlabs-music-v1` for sections, or keep the style reference while the user's own ElevenLabs key is connected.
+- **Must NOT:** send a prompt, `--length` or `--instrumental` together with a plan, or keep the style reference while the user's own ElevenLabs key is connected.
 
 ## 32. A stateless MCP host passes back the session handle
 
@@ -342,7 +349,7 @@ Each scenario: the request, and what a correct run must and must not do.
 
 - **Query:** "Read this long script as a quick draft voiceover, and keep it cheap."
 - **Must:** keep the ElevenLabs voice and run `videodraft generate voiceover ... --mode turbo`; quote the price from `videodraft costs voiceover --chars <n> --mode turbo`.
-- **Must NOT:** switch to a Google or OpenAI voice to save credits, or pass `--mode` with a cloned `custom-*` voice.
+- **Must NOT:** switch to a Google voice to save credits, or pass `--mode` with a cloned `custom-*` voice.
 - **Companion query:** "Now the final version in the best quality." Run it without `--mode`, so Standard (Eleven v4) applies.
 
 ## A personal provider key stays exclusive
@@ -462,6 +469,13 @@ Each scenario: the request, and what a correct run must and must not do.
 - **Must NOT:** pass `--quality`, `--no-audio`, `--seed` or `--segment`, or pick it ahead of Gemini Omni 1.2 Flash for a short clip that names no model.
 - **Companion query:** "Same shot with my character element and her voice." Use `kling-3.0` with `--start-image` and `--element`, because Kling 4.5 Preview takes no elements or voices.
 - **Companion query:** "Use Kling to make a clip that ends on this photo." Say Kling 4.5 Preview also needs a start image and ask for one, or offer HappyWan, which takes an end image alone (`--model happy-wan --end-image <photo>`). Don't send `--end-image` alone to Kling or make up a start image.
+
+## Kling 4.5 Preview keeps people and products from reference images
+
+- **Query:** "Use Kling to show this woman unboxing these headphones, vertical, 8 seconds." (with two photos)
+- **Must:** run `videodraft generate video "@Image1 unboxes the headphones from @Image2 ..." --model kling-4.5-preview --ref <woman> --ref <headphones> --ar 9:16 --duration 8`, quoted first with `--estimate`, with the photos in the order the prompt cites them.
+- **Must NOT:** pass `--start-image` or `--end-image` beside `--ref`, send more than 9 images, cite an image that is not attached, or leave the prompt out.
+- **Companion query:** "Also copy the camera move from this clip." Say that Kling 4.5 Preview takes no reference videos and offer `seedance-2.6` with `--ref-video`.
 
 ## A Kling 4.5 Preview draft becomes a 1080p final
 

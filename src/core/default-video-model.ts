@@ -82,6 +82,15 @@ const VIDEO_MODELS: VideoModel[] = [
     extras: ["voice alone", "frame ratio", "silent", "auto length"],
   },
   {
+    id: "seedance-2.6-flash",
+    seconds: [4, 30],
+    media: ["start", "start+end", "refs"],
+    refs: [10, 5, 5],
+    resolutions: "480p 720p 1080p",
+    ratios: SIX_RATIOS,
+    extras: ["voice alone", "seed", "negative", "silent", "auto length"],
+  },
+  {
     id: SEEDANCE_2,
     seconds: [4, 15],
     media: ["start", "start+end", "refs"],
@@ -94,8 +103,8 @@ const VIDEO_MODELS: VideoModel[] = [
   {
     id: "kling-4.5-preview",
     seconds: [3, 45],
-    media: ["start", "start+end"],
-    refs: [0, 0, 0],
+    media: ["start", "start+end", "refs"],
+    refs: [9, 0, 0],
     resolutions: "480p 1080p",
     ratios: SIX_RATIOS,
     extras: ["promptless frame"],
