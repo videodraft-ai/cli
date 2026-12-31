@@ -557,6 +557,7 @@ const skillAll = JSON.parse(await run(["skills", "show", "--all", "--json"]));
 assert.deepEqual(Object.keys(skillAll.files).sort(), [
   "SKILL.md",
   "references/3d.md",
+  "references/agents.md",
   "references/cloud-render.md",
   "references/cloud-sessions.md",
   "references/drive.md",
@@ -567,16 +568,36 @@ assert.deepEqual(Object.keys(skillAll.files).sort(), [
 ]);
 ok("skills show --all returns every skill file");
 
-const renderSkill = JSON.parse(await run(["skills", "show", "render", "--json"]));
+const renderSkill = JSON.parse(
+  await run(["skills", "show", "render", "--json"]),
+);
 assert.equal(renderSkill.section, "references/cloud-render.md");
 assert.ok(renderSkill.content.includes("videodraft render stop"));
 ok("skills show render serves the Cloud render reference");
 
-const editorSkill = JSON.parse(await run(["skills", "show", "editor", "--json"]));
+const editorSkill = JSON.parse(
+  await run(["skills", "show", "editor", "--json"]),
+);
 assert.equal(editorSkill.section, "references/editor.md");
 assert.ok(editorSkill.content.includes("both Code and VideoDraft modes"));
-assert.ok(editorSkill.content.includes("make it the default surface for production"));
+assert.ok(
+  editorSkill.content.includes("make it the default surface for production"),
+);
 ok("skills show editor serves the native editor reference");
+
+const guides = JSON.parse(await run(["skills", "list", "--json"]));
+assert(
+  JSON.stringify(guides).includes("cloud-gpus"),
+  "skills list names the guides",
+);
+const guide = JSON.parse(
+  await run(["skills", "show", "generate", "happy-wan", "--json"]),
+);
+assert(
+  guide.content.includes("--source-video") && guide.content.length < 6000,
+  "skills show <group> <model> prints one part of a baked guide",
+);
+ok("skills list and skills show <group> serve the baked guides");
 
 await run(["skills", "show", "nope", "--json"], { expectExit: 2 });
 ok("skills show unknown-section → exit 2");

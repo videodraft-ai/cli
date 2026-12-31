@@ -1,0 +1,110 @@
+[
+  {
+    "id": "poster",
+    "task": "Make a portrait poster for a jazz night. It must show exactly this text: BLUE NOTE, FRIDAY 9 PM.",
+    "must": ["generate image", "--model gpt-image-2\\.6-(flare|sunburst)"],
+    "never": ["generate video"]
+  },
+  {
+    "id": "gif",
+    "task": "A small animated sticker of a waving cactus that loops, as a GIF file.",
+    "must": ["generate image [\\s\\S]*--gif"],
+    "never": ["generate video", "--model (?!gpt-image-2\\.6-flare)"]
+  },
+  {
+    "id": "named-edit",
+    "task": "Edit ./clip.mp4 with HappyWan. It is 22 seconds long. Make it a rainy night.",
+    "must": [
+      "generate video",
+      "--model happy-wan(?!-prime)",
+      "--source-video \\S*clip\\.mp4",
+      "--video-task edit"
+    ],
+    "never": ["(^|\\n)edit video"]
+  },
+  {
+    "id": "long-edit",
+    "task": "In ./talk.mp4 (34 seconds) make the wall behind the speaker green. Everything else stays, and no second may be lost.",
+    "must": [
+      "generate video",
+      "--model happy-wan",
+      "--source-video \\S*talk\\.mp4",
+      "--video-task edit"
+    ],
+    "never": ["^edit video"]
+  },
+  {
+    "id": "keep-sound",
+    "task": "Replace the sky in ./interview.mp4 (14 seconds). The original sound must stay, and no second may be lost.",
+    "must": [
+      "edit video \\S*interview\\.mp4 [\\s\\S]*--model happy-horse-video-edit[\\s\\S]*--preserve-audio|edit video \\S*interview\\.mp4 [\\s\\S]*--preserve-audio[\\s\\S]*--model happy-horse-video-edit|generate video [\\s\\S]*original audio[\\s\\S]*--model muse-video-2|--model muse-video-2 [\\s\\S]*original audio"
+    ],
+    "never": ["kling-o3", "grok-imagine"]
+  },
+  {
+    "id": "extend",
+    "task": "./sunset.mp4 is 12 seconds long. Let it go on for 8 more seconds.",
+    "must": [
+      "generate video",
+      "--source-video \\S*sunset\\.mp4",
+      "--extend|--video-task extend",
+      "--duration 8"
+    ],
+    "never": ["--start-image", "--ref-video"]
+  },
+  {
+    "id": "minute-take",
+    "task": "One unbroken 55-second drone shot over a pine forest at sunrise.",
+    "must": ["generate video", "--duration 55"],
+    "never": ["--model (?!pixverse-v7)", "--source-video"]
+  },
+  {
+    "id": "talking-photo",
+    "task": "Let the portrait ./ceo.jpg speak the recording ./line.mp3 (11 seconds), in 2K.",
+    "must": ["avatar h3-lipsync \\S*ceo\\.jpg", "line\\.mp3", "2[kK]"],
+    "never": ["generate video", "avatar fabric"]
+  },
+  {
+    "id": "jingle",
+    "task": "An instrumental jingle that is exactly 20 seconds long.",
+    "must": [
+      "generate music",
+      "--model elevenlabs-music-v2\\.5|--(plan|section)",
+      "20"
+    ],
+    "never": ["--model lyria"]
+  },
+  {
+    "id": "song-edit",
+    "task": "The song I made yesterday (generation gen_12) needs a longer ending. Keep the rest of it.",
+    "must": ["generate music", "--edit gen_12"],
+    "never": ["--model elevenlabs"]
+  },
+  {
+    "id": "blender",
+    "task": "Render frames 1 to 240 of ./scene.blend on a cloud GPU. First find out what it will cost.",
+    "must": [
+      "(render|gpu) prices|--test",
+      "(render|gpu) blender \\S*scene\\.blend [\\s\\S]*--frames 1-240"
+    ],
+    "never": ["(render|gpu) stop", "render session"]
+  },
+  {
+    "id": "gpu-off",
+    "task": "I am done with my GPU session called film. Switch it off so it stops costing.",
+    "must": ["(render|gpu) session (release|pause|delete) film"],
+    "never": ["(render|gpu) stop"]
+  },
+  {
+    "id": "old-file",
+    "task": "Some weeks ago I put a file called something like final_cut into my VideoDraft Drive. Find it and bring it here.",
+    "must": ["drive find [\\s\\S]*final", "drive pull"],
+    "never": ["media list", "generations"]
+  },
+  {
+    "id": "timeout",
+    "task": "I made a video and the wait stopped with a timeout. The job is job_7f3a. Get me the video.",
+    "must": ["(wait|status) job_7f3a"],
+    "never": ["generate "]
+  }
+]

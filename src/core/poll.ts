@@ -359,7 +359,7 @@ export function isTransientStatusError(error: unknown): boolean {
 }
 
 /** The connection was never made, so the server cannot have seen the request. */
-function neverReachedServer(error: unknown): boolean {
+export function neverReachedServer(error: unknown): boolean {
   const failure = error as { code?: unknown; cause?: any } | null;
   const cause = failure?.cause?.errors?.[0] ?? failure?.cause;
   return (

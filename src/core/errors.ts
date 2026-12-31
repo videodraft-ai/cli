@@ -6,6 +6,7 @@
  *   2  usage error (bad flags/args — commander's default)
  *   3  authentication required or invalid
  *   4  insufficient credits
+ *   5  `videodraft agent` only: the person has to do something
  *
  * Agents and scripts can branch on these; they are part of the CLI contract
  * and documented in the README.
@@ -17,6 +18,7 @@ export const EXIT = {
   USAGE: 2,
   AUTH: 3,
   CREDITS: 4,
+  NEEDS_PERSON: 5,
 } as const;
 
 export class CliError extends Error {

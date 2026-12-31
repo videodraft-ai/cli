@@ -18,16 +18,25 @@ const pkgVersion: string = JSON.parse(
 // __SKILL_ASSETS__ and falls back to reading disk in tsx dev. The tree is walked
 // dynamically — adding a reference file needs no change here or in skills.ts.
 const skillRoot = fileURLToPath(new URL("./skills/videodraft", import.meta.url));
-function readSkillTree(dir: string, out: Record<string, string> = {}): Record<string, string> {
+function readSkillTree(
+  dir: string,
+  root: string,
+  out: Record<string, string> = {},
+): Record<string, string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith(".")) continue; // skip .DS_Store and friends
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) readSkillTree(full, out);
-    else out[path.relative(skillRoot, full).split(path.sep).join("/")] = readFileSync(full, "utf8");
+    if (entry.isDirectory()) readSkillTree(full, root, out);
+    else out[path.relative(root, full).split(path.sep).join("/")] = readFileSync(full, "utf8");
   }
   return out;
 }
-const skillAssets = readSkillTree(skillRoot);
+const skillAssets = readSkillTree(skillRoot, skillRoot);
+
+// The short guides, one for each group (`skills list`, `skills show <group>`).
+// Not under skills/: that folder is what gets installed. See commands/guides.ts.
+const guideRoot = fileURLToPath(new URL("./guides", import.meta.url));
+const guideAssets = readSkillTree(guideRoot, guideRoot);
 
 export default defineConfig([
   // The executable. src/index.ts carries the #!/usr/bin/env node shebang,
@@ -49,6 +58,7 @@ export default defineConfig([
     define: {
       __CLI_VERSION__: JSON.stringify(pkgVersion),
       __SKILL_ASSETS__: JSON.stringify(JSON.stringify(skillAssets)),
+      __GUIDE_ASSETS__: JSON.stringify(JSON.stringify(guideAssets)),
     },
   },
   // The embeddable client (`import { VideoDraftClient } from "videodraft/client"`).

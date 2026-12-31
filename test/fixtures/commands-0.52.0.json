@@ -1,0 +1,1454 @@
+{
+ "(root)": {
+  "usage": "[options] [command]",
+  "options": [
+   "-v, --version",
+   "--json",
+   "--no-color",
+   "--base-url <url>",
+   "--token <vd_mcp_token>",
+   "--profile <name>",
+   "--wait-interval <duration>",
+   "--wait-timeout <duration>",
+   "-h, --help"
+  ]
+ },
+ "assets": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "assets 3d": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "assets 3d get": {
+  "usage": "[options] <asset_id>",
+  "options": [
+   "--download [directory]",
+   "-h, --help"
+  ]
+ },
+ "assets 3d list": {
+  "usage": "[options]",
+  "options": [
+   "--model <id>",
+   "--project <id>",
+   "--status <status>",
+   "--limit <n>",
+   "--offset <n>",
+   "-h, --help"
+  ]
+ },
+ "attach": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--scene <n>",
+   "--shot <n>",
+   "--media <url|file>",
+   "--type <type>",
+   "--duration <seconds>",
+   "--thumbnail <url|file>",
+   "-h, --help"
+  ]
+ },
+ "avatar": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "avatar create": {
+  "usage": "[options] <image_url_or_file>",
+  "options": [
+   "--script <text>",
+   "--voice <id>",
+   "--name <name>",
+   "--ar <ratio>",
+   "--language <bcp47>",
+   "-h, --help"
+  ]
+ },
+ "avatar fabric": {
+  "usage": "[options] <image_url_or_file>",
+  "options": [
+   "--text <text>",
+   "--audio <url|file>",
+   "--voice-description <text>",
+   "--speed <mode>",
+   "--resolution <res>",
+   "--audio-duration <seconds>",
+   "--project <id>",
+   "--session <id>",
+   "--download <path>",
+   "--no-wait",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "avatar get": {
+  "usage": "[options] <avatar_video_id>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "avatar h3-lipsync": {
+  "usage": "[options] <image_url_or_file>",
+  "options": [
+   "--audio <url|file>",
+   "--resolution <res>",
+   "--seed <n>",
+   "--no-transcription",
+   "--safety-checker",
+   "--audio-duration <seconds>",
+   "--project <id>",
+   "--session <id>",
+   "--download <path>",
+   "--no-wait",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "avatar lipsync": {
+  "usage": "[options] <video_url_or_file>",
+  "options": [
+   "--audio <url|file>",
+   "--sync-mode <mode>",
+   "--temperature <0-1>",
+   "--active-speaker",
+   "--audio-duration <seconds>",
+   "--project <id>",
+   "--session <id>",
+   "--download <path>",
+   "--no-wait",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "avatar list": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "avatar render": {
+  "usage": "[options] <avatar_video_id>",
+  "options": [
+   "--resolution <res>",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "avatar script": {
+  "usage": "[options] <idea...>",
+  "options": [
+   "--style <style>",
+   "-h, --help"
+  ]
+ },
+ "call": {
+  "usage": "[options] <tool>",
+  "options": [
+   "--args <json>",
+   "--arg <key=value>",
+   "--stdin",
+   "-h, --help"
+  ]
+ },
+ "checkpoint": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "checkpoint create": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--name <name>",
+   "--description <text>",
+   "-h, --help"
+  ]
+ },
+ "checkpoint list": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "checkpoint restore": {
+  "usage": "[options] <project_id> [version_number]",
+  "options": [
+   "--checkpoint-id <id>",
+   "-h, --help"
+  ]
+ },
+ "completion": {
+  "usage": "[options] <shell>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "config": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "config get": {
+  "usage": "[options] [key]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "config path": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "config set": {
+  "usage": "[options] <key> <value>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "costs": {
+  "usage": "[options] [model]",
+  "options": [
+   "--type <type>",
+   "--duration <seconds>",
+   "--length <seconds>",
+   "--chars <n>",
+   "--resolution <res>",
+   "--quality <tier>",
+   "--ar <ratio>",
+   "--image-width <px>",
+   "--image-height <px>",
+   "--rendering-speed <tier>",
+   "--audio",
+   "--no-audio",
+   "--voice-control",
+   "--ref-images <n>",
+   "--ref-video-seconds <seconds>",
+   "--edit-precision <mode>",
+   "--context-window <mode>",
+   "--context-window-box <xmin,ymin,xmax,ymax>",
+   "--mask <url|file>",
+   "--num <n>",
+   "--source-url <url>",
+   "--no-refine-edges",
+   "--width <px>",
+   "--height <px>",
+   "--source-fps <n>",
+   "--scale <factor>",
+   "--fps <n>",
+   "--mode <mode>",
+   "--topaz-model <name>",
+   "--slowdown <1-8>",
+   "-h, --help"
+  ]
+ },
+ "create": {
+  "usage": "[options] <idea...>",
+  "options": [
+   "--title <title>",
+   "--duration <length>",
+   "--style <style>",
+   "--mood <mood>",
+   "--ar <ratio>",
+   "--project <id>",
+   "--image-model <id>",
+   "--no-asset-images",
+   "--shots",
+   "--grid",
+   "--script-only",
+   "-h, --help"
+  ]
+ },
+ "credits": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "describe": {
+  "usage": "[options] <url|file>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "docs": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "download": {
+  "usage": "[options] <url>",
+  "options": [
+   "-o, --output <path>",
+   "-h, --help"
+  ]
+ },
+ "drive": {
+  "usage": "[options] [command]",
+  "options": [
+   "--workspace <id>",
+   "-h, --help"
+  ]
+ },
+ "drive find": {
+  "usage": "[options] <text>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "drive ls": {
+  "usage": "[options] [path]",
+  "options": [
+   "-R, --recursive",
+   "--trash",
+   "-h, --help"
+  ]
+ },
+ "drive mkdir": {
+  "usage": "[options] <path>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "drive mv": {
+  "usage": "[options] <path> <folder>",
+  "options": [
+   "--name <name>",
+   "-h, --help"
+  ]
+ },
+ "drive pull": {
+  "usage": "[options] <path>",
+  "options": [
+   "--out <dir>",
+   "--overwrite",
+   "-h, --help"
+  ]
+ },
+ "drive push": {
+  "usage": "[options] <paths...>",
+  "options": [
+   "--to <folder>",
+   "--force",
+   "--include-junk",
+   "--label <text>",
+   "-h, --help"
+  ]
+ },
+ "drive rename": {
+  "usage": "[options] <path> <name>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "drive restore": {
+  "usage": "[options] <id>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "drive rm": {
+  "usage": "[options] <paths...>",
+  "options": [
+   "--label <text>",
+   "-h, --help"
+  ]
+ },
+ "drive share": {
+  "usage": "[options] <path>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "drive url": {
+  "usage": "[options] <path>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "drive versions": {
+  "usage": "[options] <path>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "edit": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "edit motion": {
+  "usage": "[options] <image_url_or_file> [prompt...]",
+  "options": [
+   "--motion-video <url|file>",
+   "--model <id>",
+   "--ref <url|file>",
+   "--resolution <res>",
+   "--idempotency-key <uuid>",
+   "--quality <tier>",
+   "--orientation <mode>",
+   "--no-original-sound",
+   "--element <json|@file>",
+   "--duration <seconds>",
+   "--project <id>",
+   "--session <id>",
+   "--scene <n>",
+   "--shot <n>",
+   "--download <path>",
+   "--no-wait",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "edit video": {
+  "usage": "[options] <video_url_or_file> <prompt...>",
+  "options": [
+   "--model <id>",
+   "--element <json|@file>",
+   "--seed <n>",
+   "--safety-checker <true|false>",
+   "--ref <url|file>",
+   "--ref-video <url|file>",
+   "--ref-video-duration <seconds>",
+   "--resolution <res>",
+   "--quality <tier>",
+   "--duration <seconds>",
+   "--preserve-audio",
+   "--project <id>",
+   "--session <id>",
+   "--scene <n>",
+   "--shot <n>",
+   "--download <path>",
+   "--no-wait",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "elevenlabs": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "elevenlabs disable": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "elevenlabs enable": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "elevenlabs remove": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "elevenlabs set": {
+  "usage": "[options]",
+  "options": [
+   "--key <key>",
+   "--no-enable",
+   "-h, --help"
+  ]
+ },
+ "elevenlabs status": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "elevenlabs voices": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "export": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--captions",
+   "--no-captions",
+   "--download <path>",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "export-status": {
+  "usage": "[options] <id>",
+  "options": [
+   "--project",
+   "--wait <seconds>",
+   "-h, --help"
+  ]
+ },
+ "finalize": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "finalize-draft": {
+  "usage": "[options] <generation_id>",
+  "options": [
+   "--resolution <resolution>",
+   "--estimate",
+   "--idempotency-key <key>",
+   "--download <path>",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "generate": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "generate 3d": {
+  "usage": "[options] [prompt]",
+  "options": [
+   "--model <id>",
+   "--input-mode <mode>",
+   "--ref <url|file>",
+   "--options <json|@file>",
+   "--option <key=value>",
+   "--project <id>",
+   "--request-id <uuid>",
+   "--estimate",
+   "--no-wait",
+   "--download [directory]",
+   "-h, --help"
+  ]
+ },
+ "generate audio": {
+  "usage": "[options] <prompt...>",
+  "options": [
+   "--voice <id>",
+   "--ref-audio <url|file>",
+   "--image <url|file>",
+   "--format <wav|mp3|pcm|ogg_opus>",
+   "--sample-rate <hz>",
+   "--speed <0.5-2>",
+   "--volume <0.5-2>",
+   "--pitch <-12-12>",
+   "--project <id>",
+   "--session <id>",
+   "--idempotency-key <uuid>",
+   "--download <path>",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "generate dialogue": {
+  "usage": "[options]",
+  "options": [
+   "--line <voiceId:text>",
+   "--stability <0|0.5|1>",
+   "--language <iso>",
+   "--project <id>",
+   "--session <id>",
+   "--download <path>",
+   "-h, --help"
+  ]
+ },
+ "generate dub": {
+  "usage": "[options] <media>",
+  "options": [
+   "--to <iso>",
+   "--from <iso>",
+   "--type <audio|video>",
+   "--duration <seconds>",
+   "--speakers <n>",
+   "--project <id>",
+   "--session <id>",
+   "--download <path>",
+   "-h, --help"
+  ]
+ },
+ "generate image": {
+  "usage": "[options] [prompt...]",
+  "options": [
+   "--model <id|name>",
+   "--ar <ratio>",
+   "--resolution <res>",
+   "--background <mode>",
+   "--format <format>",
+   "--quality <tier>",
+   "--rendering-speed <tier>",
+   "--temperature <n>",
+   "--google-search-grounding <true|false>",
+   "--thinking-level <level>",
+   "--horizontal-angle <degrees>",
+   "--vertical-angle <degrees>",
+   "--zoom <n>",
+   "--recraft-color <hex>",
+   "--recraft-background <hex>",
+   "--gif",
+   "--frames <n>",
+   "--frame-ms <ms>",
+   "--num <n>",
+   "--seed <n>",
+   "--ref <url|file>",
+   "--video-ref <url|file>",
+   "--source-image <url|file>",
+   "--mask <url|file>",
+   "--edit-precision <mode>",
+   "--context-window <mode>",
+   "--context-window-box <xmin,ymin,xmax,ymax>",
+   "--prompt-expansion <true|false>",
+   "--image-width <px>",
+   "--image-height <px>",
+   "--watermark",
+   "--style <id>",
+   "--project <id>",
+   "--session <id>",
+   "--scene <n>",
+   "--shot <n>",
+   "--download <path>",
+   "--no-wait",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "generate music": {
+  "usage": "[options] [prompt...]",
+  "options": [
+   "--model <id>",
+   "--edit <generation_id>",
+   "--length <seconds>",
+   "--instrumental",
+   "--plan <file|json>",
+   "--section <spec>",
+   "--ref-audio <url|file>",
+   "--ref-start <ms>",
+   "--ref-end <ms>",
+   "--ref-strength <level>",
+   "--seed <n>",
+   "--format <output_format>",
+   "--idempotency-key <uuid>",
+   "--ref <url|file>",
+   "--project <id>",
+   "--attach <project_id>",
+   "--volume <n>",
+   "--bgm-disabled",
+   "--session <id>",
+   "--download <path>",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "generate sound-effect": {
+  "usage": "[options] <prompt...>",
+  "options": [
+   "--duration <seconds>",
+   "--influence <0-1>",
+   "--project <id>",
+   "--session <id>",
+   "--download <path>",
+   "-h, --help"
+  ]
+ },
+ "generate video": {
+  "usage": "[options] [prompt...]",
+  "options": [
+   "--model <id>",
+   "--ar <ratio>",
+   "--duration <seconds>",
+   "--auto-duration",
+   "--draft",
+   "--idempotency-key <key>",
+   "--resolution <res>",
+   "--quality <tier>",
+   "--audio",
+   "--no-audio",
+   "--start-image <url|file>",
+   "--end-image <url|file>",
+   "--ref <url|file>",
+   "--source-video <url|file>",
+   "--source-seconds <seconds>",
+   "--ref-video <url|file>",
+   "--ref-video-duration <seconds>",
+   "--ref-audio <url|file>",
+   "--element <json|@file>",
+   "--voice-id <id>",
+   "--ref-video-seconds <seconds>",
+   "--ref-audio-seconds <seconds>",
+   "--keyframe <url|file@seconds>",
+   "--segment <prompt:seconds>",
+   "--reasoning-level <level>",
+   "--cfg-scale <n>",
+   "--negative <text>",
+   "--camera-fixed",
+   "--prompt-expansion <true|false>",
+   "--prompt-expansion-mode <mode>",
+   "--safety-checker <true|false>",
+   "--thinking",
+   "--file-url <url>",
+   "--web-url <url>",
+   "--previous-interaction-id <id>",
+   "--video-task <task>",
+   "--extend",
+   "--seed <n>",
+   "--project <id>",
+   "--session <id>",
+   "--scene <n>",
+   "--shot <n>",
+   "--download <path>",
+   "--no-wait",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "generate voice-changer": {
+  "usage": "[options] <audio>",
+  "options": [
+   "--voice <id>",
+   "--duration <seconds>",
+   "--remove-noise",
+   "--project <id>",
+   "--session <id>",
+   "--download <path>",
+   "-h, --help"
+  ]
+ },
+ "generate voiceover": {
+  "usage": "[options] <text...>",
+  "options": [
+   "--voice <id>",
+   "--mode <standard|turbo>",
+   "--language <bcp47>",
+   "--project <id>",
+   "--scene <n>",
+   "--session <id>",
+   "--download <path>",
+   "-h, --help"
+  ]
+ },
+ "generation": {
+  "usage": "[options] <generation_id>",
+  "options": [
+   "--favorite",
+   "--unfavorite",
+   "-h, --help"
+  ]
+ },
+ "generations": {
+  "usage": "[options]",
+  "options": [
+   "--type <type>",
+   "--status <status>",
+   "--session <id>",
+   "--project <id>",
+   "--model <id>",
+   "--drafts",
+   "--favorites",
+   "--full",
+   "--limit <n>",
+   "--offset <n>",
+   "-h, --help"
+  ]
+ },
+ "interpolate": {
+  "usage": "[options] <url|file>",
+  "options": [
+   "--model <Apollo|Chronos|Aion>",
+   "--fps <n>",
+   "--slowdown <1-8>",
+   "--session <id>",
+   "--duration <seconds>",
+   "--width <px>",
+   "--height <px>",
+   "--source-fps <n>",
+   "--download <path>",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "kling-voices": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "kling-voices create": {
+  "usage": "[options] <url|file>",
+  "options": [
+   "--name <name>",
+   "--confirm-consent",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "kling-voices delete": {
+  "usage": "[options] <id>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "kling-voices list": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "login": {
+  "usage": "[options]",
+  "options": [
+   "--token <vd_mcp_token>",
+   "--with-token",
+   "--no-browser",
+   "-h, --help"
+  ]
+ },
+ "logout": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "media": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "media list": {
+  "usage": "[options]",
+  "options": [
+   "--type <type>",
+   "--limit <n>",
+   "--offset <n>",
+   "-h, --help"
+  ]
+ },
+ "models": {
+  "usage": "[options] [kind]",
+  "options": [
+   "--category <name>",
+   "--search <text>",
+   "--language <code>",
+   "--accent <accent>",
+   "--gender <gender>",
+   "--source <source>",
+   "--page-size <count>",
+   "--page-token <token>",
+   "-h, --help"
+  ]
+ },
+ "produce": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--mode <mode>",
+   "--no-auto-videos",
+   "--no-voiceover",
+   "--no-video-prompts",
+   "--shot-duration <seconds>",
+   "--voice <id>",
+   "--voice-mode <standard|turbo>",
+   "--language <bcp47>",
+   "--captions",
+   "--no-captions",
+   "-h, --help"
+  ]
+ },
+ "projects": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "projects delete": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--yes",
+   "-h, --help"
+  ]
+ },
+ "projects favorite": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--remove",
+   "-h, --help"
+  ]
+ },
+ "projects get": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--raw",
+   "-h, --help"
+  ]
+ },
+ "projects list": {
+  "usage": "[options]",
+  "options": [
+   "--limit <n>",
+   "--offset <n>",
+   "--favorites",
+   "-h, --help"
+  ]
+ },
+ "projects open": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "remove-background": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "remove-background image": {
+  "usage": "[options] <url|file>",
+  "options": [
+   "--session <id>",
+   "--idempotency-key <uuid>",
+   "--estimate",
+   "--max-credits <n>",
+   "--no-wait",
+   "--download <path>",
+   "-h, --help"
+  ]
+ },
+ "remove-background video": {
+  "usage": "[options] <url|file>",
+  "options": [
+   "--session <id>",
+   "--idempotency-key <uuid>",
+   "--estimate",
+   "--max-credits <n>",
+   "--no-wait",
+   "--download <path>",
+   "--subject <person|object>",
+   "--no-refine-edges",
+   "-h, --help"
+  ]
+ },
+ "render": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render batch": {
+  "usage": "[options] <file>",
+  "options": [
+   "--session <name>",
+   "--gpu <size>",
+   "--no-spot",
+   "--machines <n>",
+   "--blender <version>",
+   "--fps <n>",
+   "--chunk <n>",
+   "--procs <n>",
+   "--concurrency <n>",
+   "--queue-wait <minutes>",
+   "--wait",
+   "--out <dir>",
+   "-h, --help"
+  ]
+ },
+ "render blender": {
+  "usage": "[options] <scene>",
+  "options": [
+   "--frames <range>",
+   "--name <name>",
+   "--fps <n>",
+   "--chunk <n>",
+   "--procs <n>",
+   "--gpu <size>",
+   "--blender <version>",
+   "--no-spot",
+   "--machines <n>",
+   "--test",
+   "--within <minutes>",
+   "--out <path>",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "render cancel": {
+  "usage": "[options] <job>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render list": {
+  "usage": "[options]",
+  "options": [
+   "--limit <n>",
+   "--name <name>",
+   "--name-prefix <prefix>",
+   "--since <when>",
+   "--offset <n>",
+   "-h, --help"
+  ]
+ },
+ "render machine": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render prices": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render resume": {
+  "usage": "[options] <job>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render session": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render session blender": {
+  "usage": "[options] <session> <path>",
+  "options": [
+   "--frames <range>",
+   "--name <name>",
+   "--gpu <size>",
+   "--chunk <n>",
+   "--procs <n>",
+   "--blender <version>",
+   "--no-spot",
+   "--machines <n>",
+   "--test",
+   "--within <minutes>",
+   "--out <path>",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "render session delete": {
+  "usage": "[options] <session>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render session list": {
+  "usage": "[options]",
+  "options": [
+   "--name <name>",
+   "--limit <n>",
+   "-h, --help"
+  ]
+ },
+ "render session logs": {
+  "usage": "[options] <session> <command_id>",
+  "options": [
+   "--follow",
+   "-h, --help"
+  ]
+ },
+ "render session pause": {
+  "usage": "[options] <session>",
+  "options": [
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "render session pull": {
+  "usage": "[options] <session> [prefix]",
+  "options": [
+   "--out <dir>",
+   "-h, --help"
+  ]
+ },
+ "render session push": {
+  "usage": "[options] <session> <paths...>",
+  "options": [
+   "--to <dir>",
+   "-h, --help"
+  ]
+ },
+ "render session release": {
+  "usage": "[options] <session>",
+  "options": [
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "render session resume": {
+  "usage": "[options] <session>",
+  "options": [
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "render session run": {
+  "usage": "[options] <session> <command...>",
+  "options": [
+   "--cwd <dir>",
+   "--timeout <seconds>",
+   "--detach",
+   "--no-resume",
+   "-h, --help"
+  ]
+ },
+ "render session scene": {
+  "usage": "[options] <session> <path>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render session snapshot": {
+  "usage": "[options] <session> <name>",
+  "options": [
+   "--replace",
+   "-h, --help"
+  ]
+ },
+ "render session snapshot-delete": {
+  "usage": "[options] <name>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render session snapshots": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render session start": {
+  "usage": "[options]",
+  "options": [
+   "--name <name>",
+   "--gpu <size>",
+   "--from-snapshot <name>",
+   "--idle-minutes <n>",
+   "--budget <credits>",
+   "--no-spot",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "render session status": {
+  "usage": "[options] <session>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render session sync": {
+  "usage": "[options] <session>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render status": {
+  "usage": "[options] <job>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render stop": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "render wait": {
+  "usage": "[options] <job>",
+  "options": [
+   "--out <path>",
+   "-h, --help"
+  ]
+ },
+ "rig": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "rig 3d": {
+  "usage": "[options] [model]",
+  "options": [
+   "--asset <id>",
+   "--options <json|@file>",
+   "--option <key=value>",
+   "--project <id>",
+   "--request-id <uuid>",
+   "--estimate",
+   "--no-wait",
+   "--download [directory]",
+   "-h, --help"
+  ]
+ },
+ "sessions": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "sessions create": {
+  "usage": "[options] <name>",
+  "options": [
+   "--project <id>",
+   "-h, --help"
+  ]
+ },
+ "sessions current": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "sessions list": {
+  "usage": "[options]",
+  "options": [
+   "--project <id>",
+   "--name <fragment>",
+   "--limit <n>",
+   "--offset <n>",
+   "-h, --help"
+  ]
+ },
+ "sessions name": {
+  "usage": "[options] <name>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "sessions reset": {
+  "usage": "[options]",
+  "options": [
+   "--all",
+   "-h, --help"
+  ]
+ },
+ "shots": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--scene <n>",
+   "--model <id|name>",
+   "--ar <ratio>",
+   "--resolution <res>",
+   "--background <mode>",
+   "--format <format>",
+   "--image-width <px>",
+   "--image-height <px>",
+   "--watermark",
+   "--quality <tier>",
+   "--grid",
+   "--regenerate-all",
+   "--no-wait",
+   "--estimate",
+   "-h, --help"
+  ]
+ },
+ "skills": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "skills install": {
+  "usage": "[options]",
+  "options": [
+   "--agent <agents>",
+   "--all",
+   "--project",
+   "--force",
+   "-h, --help"
+  ]
+ },
+ "skills path": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "skills show": {
+  "usage": "[options] [section]",
+  "options": [
+   "--all",
+   "-h, --help"
+  ]
+ },
+ "status": {
+  "usage": "[options] <job_id>",
+  "options": [
+   "--project <id>",
+   "--scene-id <id>",
+   "-h, --help"
+  ]
+ },
+ "stock": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "stock import": {
+  "usage": "[options] <ref>",
+  "options": [
+   "--quality <q>",
+   "-h, --help"
+  ]
+ },
+ "stock search": {
+  "usage": "[options] <query...>",
+  "options": [
+   "--type <type>",
+   "--orientation <o>",
+   "--provider <p>",
+   "--min-duration <s>",
+   "--max-duration <s>",
+   "--min-resolution <px>",
+   "--limit <n>",
+   "--page <n>",
+   "-h, --help"
+  ]
+ },
+ "storage": {
+  "usage": "[options]",
+  "options": [
+   "--workspace <id>",
+   "-h, --help"
+  ]
+ },
+ "tools": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "tools list": {
+  "usage": "[options]",
+  "options": [
+   "--lane <lane>",
+   "--category <category>",
+   "-h, --help"
+  ]
+ },
+ "tools schema": {
+  "usage": "[options] <name>",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "upload": {
+  "usage": "[options] <file>",
+  "options": [
+   "--content-type <mime>",
+   "-h, --help"
+  ]
+ },
+ "upscale": {
+  "usage": "[options] [command]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "upscale image": {
+  "usage": "[options] <url|file>",
+  "options": [
+   "--scale <factor>",
+   "--mode <mode>",
+   "--model <name>",
+   "--format <jpeg|png>",
+   "--no-face-enhance",
+   "--face-strength <0-1>",
+   "--sharpen <0-1>",
+   "--denoise <0-1>",
+   "--fix-compression <0-1>",
+   "--prompt <text>",
+   "--creativity <n>",
+   "--texture <1-5>",
+   "--width <px>",
+   "--height <px>",
+   "--session <id>",
+   "--download <path>",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "upscale video": {
+  "usage": "[options] <url|file>",
+  "options": [
+   "--resolution <720p|1080p|4k>",
+   "--scale <factor>",
+   "--mode <mode>",
+   "--model <name>",
+   "--fps <n>",
+   "--prompt <text>",
+   "--creativity <0-1>",
+   "--realism <0-1>",
+   "--sharp <0-1>",
+   "--softness <1-5>",
+   "--compression <0-1>",
+   "--noise <0-1>",
+   "--halo <0-1>",
+   "--grain <0-0.1>",
+   "--recover-detail <0-1>",
+   "--session <id>",
+   "--duration <seconds>",
+   "--width <px>",
+   "--height <px>",
+   "--source-fps <n>",
+   "--download <path>",
+   "--no-wait",
+   "-h, --help"
+  ]
+ },
+ "version": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "video-prompts": {
+  "usage": "[options] <project_id>",
+  "options": [
+   "--ar <ratio>",
+   "--instructions <text>",
+   "--has-voiceover",
+   "--video-audio",
+   "--has-bgm",
+   "-h, --help"
+  ]
+ },
+ "wait": {
+  "usage": "[options] <job_ids...>",
+  "options": [
+   "--download [path]",
+   "-h, --help"
+  ]
+ },
+ "whoami": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ },
+ "workspaces": {
+  "usage": "[options]",
+  "options": [
+   "-h, --help"
+  ]
+ }
+}
