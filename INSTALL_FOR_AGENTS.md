@@ -4,7 +4,7 @@ You are an AI coding agent. The user asked you to install the VideoDraft skill. 
 
 ## Step 1 — Install the VideoDraft CLI
 
-Always install the latest release. An older `videodraft` already on PATH lacks this skill and the `videodraft skills show` used in Step 4, so update it rather than skip:
+Always install the latest release. The skill sends you to guides that the CLI prints (`videodraft skills show <name>`), and an older `videodraft` on PATH lacks them, so update it rather than skip:
 
 ```bash
 npm install -g videodraft

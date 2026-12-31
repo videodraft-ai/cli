@@ -2,10 +2,10 @@
  * The short guides: one for each group, printed by `videodraft skills list` and
  * `videodraft skills show <group> [page or words]`.
  *
- * They live in cli/guides, not in cli/skills: that folder is what gets
- * installed (and what skills/index.json lists), and it stays the one large
- * skill for now. The files are baked in at build time, so the text always fits
- * the version that prints it.
+ * They live in cli/guides. Only `start` is installed as the skill, too
+ * (cli/skills, written by scripts/build-guides.ts): it names the others, and agents
+ * read those here when a task needs one. The files are baked in at build time, so
+ * the text always fits the version that prints it.
  */
 
 import fs from "node:fs";

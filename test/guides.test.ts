@@ -11,7 +11,6 @@ import {
   guideText,
   pagesOf,
 } from "../src/commands/guides.js";
-import { bundledSkillFiles } from "../src/commands/skills.js";
 import { buildProgram } from "../src/program.js";
 import { problemsOf } from "./written-command.js";
 
@@ -108,7 +107,8 @@ describe("the guides", () => {
       /references\/|SKILL\.md|cloud-(render|sessions)\.md|(models|examples)\.md/,
     );
     expect(everything).not.toContain("—");
-    // The same rule as for the installed skill: prices go stale.
+    // Every CLI version keeps its text, so a written price goes stale on older
+    // installs. Prices come from `videodraft costs` and `--estimate` only.
     const price =
       /\b\d[\d.,/ -]*\s*(?:credits?|cr)\b(?! per dollar)|\bcr\/s\b|credits?\/(?:s|sec|second|image|minute)\b|\$\d/i;
     for (const line of everything.split("\n"))
@@ -160,30 +160,6 @@ describe("the guides", () => {
         ),
         option,
       ).toBe(true);
-  });
-
-  // The installed skill stays the one large file until the guides did at least
-  // as well (cli/evals). Until then a new model or rule goes into both, and this
-  // fails when only the old one has it.
-  it("knows every command, setting, model and tool of the installed skill", () => {
-    const names = (from: string): Set<string> => {
-      const out = new Set<string>();
-      for (const [flag] of from.matchAll(/--[a-z][a-z0-9-]+/g)) out.add(flag);
-      for (const [, code] of from.matchAll(/`([^`\n]+)`/g))
-        for (const word of code!.split(/[\s|,()=:"'<>[\]{}]+/))
-          if (/^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)+$/i.test(word)) out.add(word);
-      return out;
-    };
-    const old = names(Object.values(bundledSkillFiles()).join("\n"));
-    expect(old.size).toBeGreaterThan(400);
-    // Written another way: "pass `mode` to `generate_voiceover`".
-    const reworded = new Set([
-      "generate_voiceover.mode",
-      "produce_project.voice_mode",
-    ]);
-    expect(
-      [...old].filter((n) => !everything.includes(n) && !reworded.has(n)),
-    ).toEqual([]);
   });
 
   it("lists pages for `skills list`", () => {

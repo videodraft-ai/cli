@@ -2,7 +2,10 @@
  * `videodraft skills ...` — install / show the bundled VideoDraft agent skill,
  * and list / show the short guides, one for each group (guides.ts).
  *
- * The skill (SKILL.md + references/) is BAKED INTO the executable at build time
+ * The skill is the guide `start`: which guide to read for which task. It has been that since
+ * 0.54, before it was one large text. `scripts/build-guides.ts` writes it.
+ *
+ * The skill is BAKED INTO the executable at build time
  * (tsup `define: __SKILL_ASSETS__`, see tsup.config.ts + skill-assets-global.d.ts),
  * mirroring how __CLI_VERSION__ is embedded. That is what lets the compiled
  * single-file binary (bun build --compile) serve and install the skill: there,
@@ -75,7 +78,7 @@ export function bundledSkillFiles(): Record<string, string> {
   return files;
 }
 
-/** Write the skill tree into <destRoot>/{SKILL.md, references/*}. */
+/** Write the skill tree into <destRoot>. */
 function writeSkillFiles(
   files: Record<string, string>,
   destRoot: string,
@@ -156,23 +159,49 @@ function resolveAgents(rawValues: string[], all: boolean): AgentResolution {
   return { agents: ["claude"], source: "default" };
 }
 
-/** Friendly `skills show <section>` name → file of the installed skill. A name
- *  that is also a guide (editor, models, drive) prints the guide, which has all
- *  of the old page or names where the rest is. */
-const SECTION_ALIASES: Record<string, string> = {
-  "": "SKILL.md",
-  skill: "SKILL.md",
-  editor: "references/editor.md",
-  examples: "references/examples.md",
-  models: "references/models.md",
-  "3d": "references/3d.md",
-  pipeline: "references/pipeline.md",
-  render: "references/cloud-render.md",
-  "cloud-render": "references/cloud-render.md",
-  sessions: "references/cloud-sessions.md",
-  "cloud-sessions": "references/cloud-sessions.md",
-  drive: "references/drive.md",
+/** The pages the skill had until 0.53, when it was one large text, and the guide that has
+ *  each of them now. Scripts still ask for them, and get the name they know as `section`. */
+const OLD_PAGES: Record<string, { file: string; now: [string, string[]] }> = {
+  examples: { file: "references/examples.md", now: ["generate", ["jobs"]] },
+  "3d": { file: "references/3d.md", now: ["generate", ["3d"]] },
+  editor: { file: "references/editor.md", now: ["editor", []] },
+  drive: { file: "references/drive.md", now: ["drive", []] },
+  pipeline: {
+    file: "references/pipeline.md",
+    now: ["web-projects", ["pipeline"]],
+  },
+  render: {
+    file: "references/cloud-render.md",
+    now: ["cloud-gpus", ["render"]],
+  },
+  sessions: {
+    file: "references/cloud-sessions.md",
+    now: ["cloud-gpus", ["sessions"]],
+  },
+  // Only by their file: the short names were guides before.
+  "references/models": { file: "references/models.md", now: ["models", []] },
+  "references/agents": { file: "references/agents.md", now: ["agents", []] },
 };
+
+const oldPage = (section: string) =>
+  Object.entries(OLD_PAGES).find(([name, { file }]) =>
+    // Also `cloud-render`, `cloud-sessions`.
+    [name, file, `cloud-${name}`].includes(section),
+  )?.[1];
+
+/** Those pages would stay beside the new skill, and agents read what they find there. Only
+ *  the files that we wrote, and never through a link. */
+function removeOldPages(root: string): void {
+  const dir = path.join(root, "references");
+  const isReal = (at: string, kind: "isDirectory" | "isFile") =>
+    fs.lstatSync(at, { throwIfNoEntry: false })?.[kind]() === true;
+  if (!isReal(root, "isDirectory") || !isReal(dir, "isDirectory")) return;
+  for (const { file } of Object.values(OLD_PAGES)) {
+    const at = path.join(root, file);
+    if (isReal(at, "isFile")) fs.rmSync(at);
+  }
+  if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+}
 
 export function registerSkillCommands(program: Command): void {
   const skills = program
@@ -270,6 +299,7 @@ export function registerSkillCommands(program: Command): void {
           };
         }
         writeSkillFiles(files, dest);
+        removeOldPages(dest);
         return {
           agent,
           installed_to: dest,
@@ -312,9 +342,9 @@ export function registerSkillCommands(program: Command): void {
   skills
     .command("show [section] [topic...]")
     .description(
-      `Print a guide (${GUIDES.map((g) => g.name).join(" | ")}), one of its pages or a topic in it. Without a name: the skill that \`skills install\` writes, whose pages are skill | examples | 3d | pipeline | render | sessions`,
+      `Print a guide (${GUIDES.map((g) => g.name).join(" | ")}), one of its pages or a topic in it. Without a name: the skill that \`skills install\` writes`,
     )
-    .option("--all", "output every skill file as a JSON map (path → contents)")
+    .option("--all", "output every guide as a JSON map (path → contents)")
     .action(async function (
       this: Command,
       section: string | undefined,
@@ -322,10 +352,10 @@ export function registerSkillCommands(program: Command): void {
     ) {
       const ctx = buildContext(this);
       const opts = this.opts<{ all?: boolean }>();
-      const files = bundledSkillFiles();
 
       if (opts.all) {
         capture("cli_skills_show", { section: "all" });
+        const files = Object.fromEntries(guidePages());
         emit(ctx.out, { files }, (o) => {
           for (const [rel, content] of Object.entries(files)) {
             note(o, fmt.dim(o, `\n===== ${rel} =====`));
@@ -337,58 +367,49 @@ export function registerSkillCommands(program: Command): void {
         return;
       }
 
-      // `generate/image` is the page `image` of the guide `generate`.
-      const [name = "", ...page] = (section ?? "").split("/");
-      const guide = findGuide(name);
-      if (guide) {
-        const asked = [...page, ...topic];
-        const found = guideText(guide, asked);
-        if (!found) {
-          const pages = pagesOf(guide);
-          throw new CliError(
-            `The ${guide.name} guide has nothing about "${asked.join(" ")}".${pages.length > 0 ? ` Pages: ${pages.join(", ")}.` : ""}`,
-            EXIT.USAGE,
-          );
-        }
-        // These two hold all of the older page of the same name, so scripts
-        // that asked for it by name still get the name they know.
-        const older = guide.name === "editor" || guide.name === "drive";
-        const answer =
-          older && asked.length === 0
-            ? { ...found, section: SECTION_ALIASES[guide.name]! }
-            : found;
+      const print = (answer: { section: string; content: string }) => {
         capture("cli_skills_show", { section: answer.section });
         emit(ctx.out, answer, () => {
           process.stdout.write(
-            found.content.endsWith("\n") ? found.content : `${found.content}\n`,
+            answer.content.endsWith("\n")
+              ? answer.content
+              : `${answer.content}\n`,
           );
         });
-        return;
+      };
+
+      const asked = (section ?? "").toLowerCase();
+      if (topic.length === 0) {
+        if (["", "skill", "skill.md"].includes(asked))
+          return print({
+            section: "SKILL.md",
+            content: bundledSkillFiles()["SKILL.md"]!,
+          });
+        const old = oldPage(asked);
+        if (old) {
+          const found = guideText(findGuide(old.now[0])!, old.now[1])!;
+          return print({ ...found, section: old.file });
+        }
       }
-      if (topic.length > 0)
+
+      // `generate/image` is the page `image` of the guide `generate`.
+      const [name = "", ...page] = asked.split("/");
+      const guide = findGuide(name);
+      if (!guide)
         throw new CliError(
           `Unknown guide "${section}". Guides: ${GUIDES.map((g) => g.name).join(" | ")}.`,
           EXIT.USAGE,
         );
-
-      // Resolve via a friendly alias or a raw own-key of the blob. Object.hasOwn
-      // guards against prototype members ("toString", "__proto__", "constructor"),
-      // which bracket access would otherwise return as functions and crash below.
-      const key = (section ?? "").toLowerCase();
-      let rel: string | undefined;
-      if (Object.hasOwn(SECTION_ALIASES, key)) rel = SECTION_ALIASES[key];
-      else if (section && Object.hasOwn(files, section)) rel = section;
-      const content = rel === undefined ? undefined : files[rel];
-      if (content === undefined) {
+      const words = [...page, ...topic];
+      const found = guideText(guide, words);
+      if (!found) {
+        const pages = pagesOf(guide);
         throw new CliError(
-          `Unknown skill section "${section}". Guides: ${GUIDES.map((g) => g.name).join(" | ")}. Pages of the installed skill: skill | examples | 3d | pipeline | render | sessions (or --all).`,
+          `The ${guide.name} guide has nothing about "${words.join(" ")}".${pages.length > 0 ? ` Pages: ${pages.join(", ")}.` : ""}`,
           EXIT.USAGE,
         );
       }
-      capture("cli_skills_show", { section: rel });
-      emit(ctx.out, { section: rel, content }, () => {
-        process.stdout.write(content.endsWith("\n") ? content : `${content}\n`);
-      });
+      print(found);
     });
 
   skills

@@ -1,117 +1,137 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { guidePages } from "../src/commands/guides.js";
 import { bundledSkillFiles } from "../src/commands/skills.js";
+import { buildProgram } from "../src/program.js";
 
 // Under vitest the tsup `define` never runs, so __SKILL_ASSETS__ is undefined and
 // bundledSkillFiles() exercises the on-disk fallback (reading skills/videodraft/).
 // The baked-blob path is covered by the compiled-binary smoke in CI.
-describe("bundledSkillFiles", () => {
-  it("returns SKILL.md and its references, each non-empty", () => {
+const pages = guidePages();
+
+describe("the installed skill", () => {
+  it("is the guide that names all others", () => {
     const files = bundledSkillFiles();
-    expect(Object.keys(files).sort()).toEqual([
-      "SKILL.md",
-      "references/3d.md",
-      "references/agents.md",
-      "references/cloud-render.md",
-      "references/cloud-sessions.md",
-      "references/drive.md",
-      "references/editor.md",
-      "references/examples.md",
-      "references/models.md",
-      "references/pipeline.md",
-    ]);
-    for (const content of Object.values(files)) {
-      expect(content.length).toBeGreaterThan(0);
-    }
+    expect(Object.keys(files)).toEqual(["SKILL.md"]);
+    expect(files["SKILL.md"], "run pnpm gen:guides").toBe(pages.get("start"));
+    // It is read in every chat that needs VideoDraft at all.
+    expect(Buffer.byteLength(files["SKILL.md"]!)).toBeLessThan(3_300);
+    expect(files["SKILL.md"]).toMatch(/^---\nname: videodraft\ndescription: /);
+    for (const guide of pages.keys())
+      if (guide !== "start" && !guide.includes("/"))
+        expect(files["SKILL.md"]).toContain(`\`${guide}\``);
   });
 
-  // Every CLI version keeps its skill text, so a written price goes stale on
-  // older installs. Prices come from `videodraft costs` / `--estimate` only,
-  // and neither credit prices nor provider dollar rates belong in the skill.
-  it("quotes no credit prices or dollar rates", () => {
-    const price =
-      /\b\d[\d.,/ -]*\s*(?:credits?|cr)\b(?! per dollar)|\bcr\/s\b|credits?\/(?:s|sec|second|image|minute)\b|\$\d/i;
-    for (const [name, content] of Object.entries(bundledSkillFiles()))
-      for (const line of content.split("\n"))
-        expect(line, `${name}: ${line.trim().slice(0, 120)}`).not.toMatch(
-          price,
-        );
+  it("says what helps without the command, with an old one and without a shell", () => {
+    const skill = bundledSkillFiles()["SKILL.md"];
+    expect(skill).toContain("npx -y videodraft@latest");
+    expect(skill).toContain("too old");
+    expect(skill).toContain("get_tool_catalog");
   });
 
-  it("carries the canonical SKILL.md (frontmatter + the media-embedding section)", () => {
-    const files = bundledSkillFiles();
-    expect(files["SKILL.md"]).toContain("name: videodraft");
-    expect(files["SKILL.md"]).toContain("Showing media to the user");
-  });
-
-  it("uses VideoDraft ADE consistently for the desktop app", () => {
-    const content = Object.values(bundledSkillFiles()).join("\n");
-
-    expect(content).not.toMatch(/(?<!VideoDraft )\bADE\b/u);
-    expect(content).not.toContain("VideoDraft desktop app");
-    expect(content).toContain("VideoDraft ADE");
-    expect(content).toContain("VideoDraft mode");
-    expect(content).toContain("VideoDraft Editor");
-    expect(content).toContain("videodraft_editor");
-  });
-
-  it("keeps asset, hosted project, native editor, and avatar scope unambiguous", () => {
-    const files = bundledSkillFiles();
-    const skill = files["SKILL.md"];
-    const editor = files["references/editor.md"];
-    const models = files["references/models.md"];
-    const pipeline = files["references/pipeline.md"];
-
-    expect(skill).toContain(
-      "First decision: asset, hosted project, or native edit?",
-    );
-    expect(skill).toContain(
-      "A script-only request creates a script-stage project but stops at the script.",
-    );
-    expect(skill).toContain("The editor can work without showing its UI.");
-    expect(skill).toContain(
-      "run `videodraft skills show editor` before native editor work",
-    );
-    expect(skill).toContain(
-      "Do not call hosted `produce_project` / `videodraft produce` or `export_video` / `videodraft export` by default.",
-    );
-    expect(skill).toContain("Hosted fallback pipeline");
+  it("leads to the native editor before the web editor", () => {
+    const editor = pages.get("editor")!;
     expect(editor).toContain("both Code and VideoDraft modes");
-    expect(editor).toContain(
-      "make it the default surface for production, timeline assembly, and final export",
-    );
     expect(editor).toContain("rather than silently switching surfaces");
-    // The skill teaches the editor's workflow tools only; earlier editors'
-    // single-purpose tools are left to their own live catalog.
-    expect(editor).not.toContain("expectedRevision");
     expect(editor).toContain("videodraft-editor tool project_manage");
+    expect(editor).toContain("IDs are short handles");
+    // Only the workflow tools are taught. Older ones are in the editor's own list.
     for (const retired of [
       "ifRevision",
+      "expectedRevision",
       "project_control",
       "timeline_read",
       "clips_place",
       "export_start",
       "--api v1",
-    ]) {
-      expect(editor).not.toContain(retired);
-      expect(skill).not.toContain(retired);
+    ])
+      expect([...pages.values()].join("\n")).not.toContain(retired);
+    expect(bundledSkillFiles()["SKILL.md"]).toContain(
+      "A project in the VideoDraft web editor, only when asked for",
+    );
+    expect(pages.get("generate")).toContain("displayed in the chat");
+  });
+});
+
+describe("videodraft skills", () => {
+  let home: string;
+  let out: string;
+  const run = async (...args: string[]) => {
+    out = "";
+    await buildProgram().parseAsync(["node", "videodraft", "skills", ...args]);
+    return JSON.parse(out);
+  };
+
+  beforeEach(() => {
+    home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vd-skill-")));
+    vi.spyOn(os, "homedir").mockReturnValue(home);
+    vi.spyOn(process.stdout, "write").mockImplementation((text) => {
+      out += text;
+      return true;
+    });
+    vi.spyOn(process.stderr, "write").mockReturnValue(true);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  it("show knows the pages of the old skill by all of their names", async () => {
+    for (const [asked, section, words] of [
+      ["skill", "SKILL.md", "start here"],
+      ["render", "references/cloud-render.md", "videodraft render stop"],
+      ["cloud-render", "references/cloud-render.md", "videodraft render stop"],
+      ["references/cloud-sessions.md", "references/cloud-sessions.md", "gpu"],
+      ["sessions", "references/cloud-sessions.md", "render session"],
+      ["pipeline", "references/pipeline.md", "videodraft produce"],
+      ["3d", "references/3d.md", "generate 3d"],
+      ["examples", "references/examples.md", "videodraft wait"],
+      ["editor", "references/editor.md", "project_manage"],
+      ["references/models.md", "references/models.md", "Tier 1"],
+      ["models", "models", "Tier 1"],
+      ["agents", "agents", "videodraft agent"],
+    ] as const) {
+      const reply = await run("show", asked, "--json");
+      expect(reply.section, asked).toBe(section);
+      expect(reply.content, asked).toContain(words);
     }
-    expect(editor).toContain("IDs are short handles");
-    expect(editor).not.toContain("short stable prefixes");
-    expect(skill).toContain("Managed script/creation is bundled/free");
-    expect(models).toContain(
-      "Video supplied as a creative reference: Gemini Omni 1.2 Flash accepts up to 3 videos of at most 15 seconds each, including mixed image and video input.",
+    expect(Object.keys((await run("show", "--all", "--json")).files)).toEqual([
+      ...pages.keys(),
+    ]);
+  });
+
+  it("install takes the pages of the old skill away, and nothing else", async () => {
+    const skill = path.join(home, ".claude/skills/videodraft");
+    const old = path.join(skill, "references");
+    fs.mkdirSync(old, { recursive: true });
+    fs.writeFileSync(path.join(skill, "SKILL.md"), "old");
+    for (const name of ["models.md", "editor.md", "cloud-render.md"])
+      fs.writeFileSync(path.join(old, name), "old");
+
+    const install = () =>
+      run("install", "--agent", "claude", "--force", "--json");
+    // Without --force everything stays.
+    await run("install", "--agent", "claude", "--json");
+    expect(fs.readdirSync(old)).toHaveLength(3);
+    await install();
+    expect(fs.readdirSync(skill)).toEqual(["SKILL.md"]);
+    expect(fs.readFileSync(path.join(skill, "SKILL.md"), "utf8")).toBe(
+      bundledSkillFiles()["SKILL.md"],
     );
-    expect(models).not.toContain("speech may add separate costs");
-    expect(models).toContain(
-      "do not choose this path while `videodraft_editor` is available",
-    );
-    expect(skill).toContain("videodraft avatar fabric");
-    expect(skill).toContain("videodraft avatar lipsync");
-    expect(pipeline).toContain("generate_veed_fabric_video");
-    expect(pipeline).toContain("generate_sync_lipsync_video");
-    expect(skill).toContain("videodraft edit video");
-    expect(skill).toContain("videodraft edit motion");
-    expect(pipeline).toContain("edit_video");
-    expect(pipeline).toContain("generate_motion_control_video");
+
+    // What the person put there stays, also where a link leads.
+    fs.mkdirSync(old);
+    fs.writeFileSync(path.join(old, "models.md"), "old");
+    fs.writeFileSync(path.join(old, "mine.md"), "mine");
+    await install();
+    expect(fs.readdirSync(old)).toEqual(["mine.md"]);
+    const theirs = path.join(home, "theirs");
+    fs.renameSync(old, theirs);
+    fs.writeFileSync(path.join(theirs, "models.md"), "theirs");
+    fs.symlinkSync(theirs, old);
+    await install();
+    expect(fs.readdirSync(theirs).sort()).toEqual(["mine.md", "models.md"]);
   });
 });

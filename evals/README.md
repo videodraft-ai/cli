@@ -1,6 +1,13 @@
 # Old skill or new guides?
 
-The installed skill (`skills/videodraft`) is one large text. The guides (`guides/`, printed by `videodraft skills show <group>`) are short and read one at a time. The guides replace the skill only when an agent does at least as well with them.
+Until 0.53 the installed skill was one large text of 80 KB. The guides (`guides/`, printed by `videodraft skills show <group>`) are short and read one at a time. The guides were to replace the skill only when an agent did at least as well with them. They did, so since 0.54 the installed skill is the guide `start`:
+
+| Agent | Old skill | Guides |
+| --- | --- | --- |
+| Codex, 2026-12-31, two runs | 14 of 14, 14 of 14 | 14 of 14, 14 of 14 |
+| Gemini, 2026-12-31, two runs | 14 of 14, 14 of 14 | 14 of 14, 14 of 14 |
+
+Claude, compared on 2026-12-30, did at least as well with the guides, too. Run it again after larger changes to the guides, with 0.53 as the old side.
 
 This kit checks that with the tasks in `tasks.json`. It is a dry run: a stand-in for `videodraft` writes down each call and sends nothing. No sign-in, no credits.
 
