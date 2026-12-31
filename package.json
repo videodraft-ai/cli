@@ -1,6 +1,6 @@
 {
   "name": "videodraft",
-  "version": "0.52.0",
+  "version": "0.53.0",
   "description": "Official VideoDraft CLI for AI videos, images, audio and 3D assets. Agent-friendly: --json everywhere, stable exit codes, async job polling.",
   "license": "MIT",
   "type": "module",
@@ -41,6 +41,7 @@
   "files": [
     "dist",
     "skills",
+    "guides",
     "README.md"
   ],
   "engines": {
@@ -57,8 +58,10 @@
     "test:e2e": "npm run build && node test/e2e-mock.mjs",
     "gen:index": "tsx scripts/build-skills-index.ts",
     "check:index": "tsx scripts/build-skills-index.ts --check",
+    "gen:guides": "tsx scripts/build-guides.ts",
+    "check:guides": "tsx scripts/build-guides.ts --check",
     "check:versions": "tsx scripts/check-manifest-versions.ts",
-    "prepublishOnly": "npm run typecheck && npm run check:versions && npm run check:index && npm run test && npm run build"
+    "prepublishOnly": "npm run typecheck && npm run check:versions && npm run check:index && npm run check:guides && npm run test && npm run build"
   },
   "dependencies": {
     "commander": "^14.0.0",

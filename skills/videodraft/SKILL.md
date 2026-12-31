@@ -393,3 +393,4 @@ A hosted project is one JSON blob (script, storyboard scenes, shot cards, visual
 - [references/cloud-render.md](references/cloud-render.md): Cloud render commands, flags, exit codes, cost and the MCP flow
 - [references/cloud-sessions.md](references/cloud-sessions.md): Cloud sessions, a GPU machine to work on: when to use one, commands, the machine, files and storage
 - [references/drive.md](references/drive.md): Drive, the user's private folders: commands, conflict copies, the trash, and the MCP flow
+- [references/agents.md](references/agents.md): coding agents, on the user's Macs or in the cloud: sign in, start, wait, read the result

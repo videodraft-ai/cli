@@ -3,6 +3,7 @@
  */
 
 import { Option, type Command } from "commander";
+import { editCommand } from "../catalog/index.js";
 import { buildContext, compact } from "../cli/context.js";
 import { modelTable, TIER_NOTE } from "../cli/model-table.js";
 import { emit, kv, note, table } from "../cli/output.js";
@@ -342,21 +343,46 @@ export function registerAccountCommands(program: Command): void {
         const video: any = await ctx.client.callTool(
           "list_available_video_models",
         );
-        result.video = opts.category
-          ? {
-              ...video,
-              // A card may belong to more than one category — gemini-omni-1.2-flash
-              // is both the generation default and the preferred video_edit
-              // model — and declares that in `categories`. Match either field so
-              // dual-category cards surface under both.
-              models: (video?.models ?? []).filter((model: any) =>
-                Array.isArray(model.categories)
-                  ? model.categories.includes(opts.category)
-                  : model.category === opts.category,
-              ),
-              selected_category: opts.category,
-            }
-          : video;
+        if (opts.category) {
+          const all: any[] = video?.models ?? [];
+          // A card may belong to more than one category — gemini-omni-1.2-flash
+          // is both the generation default and the preferred video_edit
+          // model — and declares that in `categories`. Match either field so
+          // dual-category cards surface under both.
+          const inCategory = all.filter((model: any) =>
+            Array.isArray(model.categories)
+              ? model.categories.includes(opts.category)
+              : model.category === opts.category,
+          );
+          // Some generation models edit a clip too, as a task of `generate
+          // video` (HappyWan, Muse Video 2). Their cards say so only in
+          // inputs.video_tasks, so list them after the edit models, each with
+          // the command that edits with it.
+          const alsoEdit =
+            opts.category === "video_edit"
+              ? all
+                  .filter(
+                    (model: any) =>
+                      !inCategory.includes(model) &&
+                      Array.isArray(model?.inputs?.video_tasks) &&
+                      model.inputs.video_tasks.includes("edit"),
+                  )
+                  .map((model: any) => ({
+                    ...model,
+                    edit_command: editCommand(
+                      String(model.id),
+                      "generate video",
+                    ),
+                  }))
+              : [];
+          result.video = {
+            ...video,
+            models: [...inCategory, ...alsoEdit],
+            selected_category: opts.category,
+          };
+        } else {
+          result.video = video;
+        }
       }
       if (wanted === "audio" || wanted === "all") {
         result.audio = await ctx.client.callTool("list_available_audio_models");
@@ -431,6 +457,12 @@ export function registerAccountCommands(program: Command): void {
                 `More voices: repeat these filters with --page-token ${JSON.stringify((payload as any).next_page_token)}`,
               );
           }
+          const editors = models.filter((model) => model?.edit_command);
+          if (editors.length > 0)
+            note(
+              o,
+              `Edit with ${editors.map((model) => model.name ?? model.id).join(", ")} through generate video:\n${editors.map((model) => `  ${model.edit_command}`).join("\n")}`,
+            );
           // A selected Pika, Atlas or Higgsfield key shortens the list.
           const keyNote = (payload as any)?.selected_key?.note;
           if (keyNote) note(o, keyNote);

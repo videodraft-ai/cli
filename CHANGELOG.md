@@ -5,6 +5,66 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-31
+
+### Added
+
+- `find "<task>"` gives the exact command for a task, such as
+  `videodraft find "edit a video with HappyWan"`.
+- `tools groups`, `tools group <name>` and `tools show <command>` go step by
+  step: the groups, one group, then one command with its settings, price and
+  examples.
+- `capabilities` says what works here, with this version, this account and the
+  apps on this computer.
+- `skills list` and `skills show <group>`: a short guide for each group, and
+  `skills show <group> <words>` for one page, model or topic in it.
+  `skills install` installs the same skill as before, with a new page about
+  agents.
+- `gpu` is a second name for `render`, and `teams` for `workspaces`.
+- `videodraft agent` gives work to coding agents on this Mac or in the cloud,
+  through the VideoDraft Mac app: `start`, `send`, `wait`, `result`, `list`,
+  `files`, `stop`, `archive`, `delete` and `computers`. It works in the chats of
+  the app without any setup. `wait` ends with exit code 5 when you have to do
+  something, such as answer or sign in.
+- `videodraft agent` reaches your other Macs, too: `--on "Mac mini"` lists or
+  starts work there, once you allow it on that Mac in Settings > Remote control.
+  `agent computers` shows your Macs, and says why agents may not work on one.
+- `videodraft agent login` lets your own terminal use the app, too. The app asks
+  you once and shows the same number as the terminal. `videodraft agent logout`
+  ends it, and so does the app in Settings > Remote control. It needs a Mac app
+  newer than 0.27.0.
+- `videodraft agent` works without the Mac app, too, for a server, another
+  computer or an assistant of its own. `videodraft agent login` prints an address
+  and a code, and you say in the browser what it may do, where, and how many
+  credits it can use in a day. It works in the cloud, and on the Macs that you
+  pick and turn it on at, in Settings > Remote control. On a Mac with the app,
+  `--cloud` picks this sign-in, and `agent logout` ends it. `agent about` shows
+  its rights and today's credits, and `agent models` what it can work with.
+- `videodraft agent computer sleep "Launch film"` puts a cloud computer to sleep,
+  so it stops costing. `wake`, `restart`, `rename`, `resize` and `move` work the
+  same way, and `--when-done` waits until nothing works there. Work is never
+  stopped. With the cloud sign-in there are `sleep` and `wake`. `agent start
+  --on "Launch film"` starts a new workspace on that computer, and `--on own` on
+  a new one of its own.
+
+### Changed
+
+- `--help` lists the commands in groups: Generate, Cloud GPUs, Agents, Drive,
+  Library, Models, Account and Web projects. Every command, option, output and
+  exit code stays.
+- `models video --category video_edit` also lists HappyWan, HappyWan Prime and
+  Muse Video 2, with the command that edits with them.
+- `skills show models` prints the new short guide. The full table is at
+  `skills show references/models.md`.
+
+### Fixed
+
+- MiniMax H3 renders the `--resolution` you ask for, and 768p without one. It
+  always made 2K before, at 13 credits a second instead of 6. This is fixed on
+  the server, so older versions get it, too.
+- `costs` counts `--ref-images` for FLUX.2 Max and Ideogram 3, so the price it
+  shows is the price you pay.
+
 ## [0.52.0] - 2026-12-24
 
 ### Added

@@ -1,5 +1,6 @@
 /**
- * `videodraft skills ...` — install / show the bundled VideoDraft agent skill.
+ * `videodraft skills ...` — install / show the bundled VideoDraft agent skill,
+ * and list / show the short guides, one for each group (guides.ts).
  *
  * The skill (SKILL.md + references/) is BAKED INTO the executable at build time
  * (tsup `define: __SKILL_ASSETS__`, see tsup.config.ts + skill-assets-global.d.ts),
@@ -30,6 +31,7 @@ import { buildContext } from "../cli/context.js";
 import { emit, fmt, note } from "../cli/output.js";
 import { CliError, EXIT } from "../core/errors.js";
 import { capture } from "../cli/telemetry.js";
+import { GUIDES, findGuide, guidePages, guideText, pagesOf } from "./guides.js";
 
 /** skills/ sits next to dist/ (and next to src/ in dev) at the package root.
  *  Used by `skills path` and as the tsx-dev / npm-dist fallback source. Throws
@@ -154,7 +156,9 @@ function resolveAgents(rawValues: string[], all: boolean): AgentResolution {
   return { agents: ["claude"], source: "default" };
 }
 
-/** Friendly `skills show <section>` name → skill file. */
+/** Friendly `skills show <section>` name → file of the installed skill. A name
+ *  that is also a guide (editor, models, drive) prints the guide, which has all
+ *  of the old page or names where the rest is. */
 const SECTION_ALIASES: Record<string, string> = {
   "": "SKILL.md",
   skill: "SKILL.md",
@@ -173,7 +177,40 @@ const SECTION_ALIASES: Record<string, string> = {
 export function registerSkillCommands(program: Command): void {
   const skills = program
     .command("skills")
-    .description("The VideoDraft agent skill");
+    .description(
+      "Guides for agents, one for each group, and the VideoDraft skill",
+    );
+
+  skills
+    .command("list")
+    .description("The guides, one for each group of commands")
+    .action(async function (this: Command) {
+      const ctx = buildContext(this);
+      const guides = GUIDES.map((guide) => ({
+        name: guide.name,
+        summary: guide.summary,
+        command: `videodraft skills show ${guide.name}`,
+        pages: pagesOf(guide),
+        bytes: Buffer.byteLength(guidePages().get(guide.name) ?? ""),
+      }));
+      emit(ctx.out, { guides }, (o) => {
+        const width = Math.max(...guides.map((g) => g.name.length)) + 2;
+        for (const guide of guides) {
+          process.stdout.write(`${guide.name.padEnd(width)}${guide.summary}\n`);
+          if (guide.pages.length > 0)
+            process.stdout.write(
+              `${" ".repeat(width)}Pages: ${guide.pages.join(", ")}\n`,
+            );
+        }
+        note(
+          o,
+          fmt.dim(
+            o,
+            "\nRead one: videodraft skills show <name> [page or words], e.g. skills show generate happy-wan",
+          ),
+        );
+      });
+    });
 
   skills
     .command("install")
@@ -273,12 +310,16 @@ export function registerSkillCommands(program: Command): void {
     });
 
   skills
-    .command("show [section]")
+    .command("show [section] [topic...]")
     .description(
-      "Print the skill, or a section: skill | editor | examples | models | 3d | pipeline | render | sessions | drive",
+      `Print a guide (${GUIDES.map((g) => g.name).join(" | ")}), one of its pages or a topic in it. Without a name: the skill that \`skills install\` writes, whose pages are skill | examples | 3d | pipeline | render | sessions`,
     )
     .option("--all", "output every skill file as a JSON map (path → contents)")
-    .action(async function (this: Command, section: string | undefined) {
+    .action(async function (
+      this: Command,
+      section: string | undefined,
+      topic: string[],
+    ) {
       const ctx = buildContext(this);
       const opts = this.opts<{ all?: boolean }>();
       const files = bundledSkillFiles();
@@ -296,6 +337,40 @@ export function registerSkillCommands(program: Command): void {
         return;
       }
 
+      // `generate/image` is the page `image` of the guide `generate`.
+      const [name = "", ...page] = (section ?? "").split("/");
+      const guide = findGuide(name);
+      if (guide) {
+        const asked = [...page, ...topic];
+        const found = guideText(guide, asked);
+        if (!found) {
+          const pages = pagesOf(guide);
+          throw new CliError(
+            `The ${guide.name} guide has nothing about "${asked.join(" ")}".${pages.length > 0 ? ` Pages: ${pages.join(", ")}.` : ""}`,
+            EXIT.USAGE,
+          );
+        }
+        // These two hold all of the older page of the same name, so scripts
+        // that asked for it by name still get the name they know.
+        const older = guide.name === "editor" || guide.name === "drive";
+        const answer =
+          older && asked.length === 0
+            ? { ...found, section: SECTION_ALIASES[guide.name]! }
+            : found;
+        capture("cli_skills_show", { section: answer.section });
+        emit(ctx.out, answer, () => {
+          process.stdout.write(
+            found.content.endsWith("\n") ? found.content : `${found.content}\n`,
+          );
+        });
+        return;
+      }
+      if (topic.length > 0)
+        throw new CliError(
+          `Unknown guide "${section}". Guides: ${GUIDES.map((g) => g.name).join(" | ")}.`,
+          EXIT.USAGE,
+        );
+
       // Resolve via a friendly alias or a raw own-key of the blob. Object.hasOwn
       // guards against prototype members ("toString", "__proto__", "constructor"),
       // which bracket access would otherwise return as functions and crash below.
@@ -306,7 +381,7 @@ export function registerSkillCommands(program: Command): void {
       const content = rel === undefined ? undefined : files[rel];
       if (content === undefined) {
         throw new CliError(
-          `Unknown skill section "${section}". Try: skill | editor | examples | models | 3d | pipeline | render | sessions | drive (or --all).`,
+          `Unknown skill section "${section}". Guides: ${GUIDES.map((g) => g.name).join(" | ")}. Pages of the installed skill: skill | examples | 3d | pipeline | render | sessions (or --all).`,
           EXIT.USAGE,
         );
       }

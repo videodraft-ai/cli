@@ -176,21 +176,22 @@ pipeline defaults to Seedance 2.0 Mini.
 
 ## Commands
 
-| Group           | Commands                                                                                                                                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth            | `login` `logout` `whoami`                                                                                                                                                                                                 |
-| Account         | `credits` `costs [model]` `models [image\|video\|audio\|voices\|styles]` `workspaces` `sessions list/create/current/name/reset` `kling-voices list/create/delete`                                                         |
-| Projects        | `projects list/get/delete/favorite/open` `checkpoint create/list/restore`                                                                                                                                                 |
-| Pipeline        | `create` `shots` `produce` (`--mode full_video`) `attach` `finalize` `export` `export-status` `video-prompts`                                                                                                             |
-| Generate        | `generate image/video/audio/voiceover/music/sound-effect/dialogue/voice-changer/dub/3d` `rig 3d` `edit video/motion` `upscale image/video` `interpolate` `avatar script/create/render/get/list/fabric/lipsync/h3-lipsync` |
-| 3D assets       | `models 3d` `assets 3d list` `assets 3d get <id> --download`                                                                                                                                                              |
-| Cloud render    | `render blender <scene.blend> --frames <a-b> [--name <label>]` `render status/wait/list/cancel/resume/machine/stop/prices`                                                                                                |
-| Jobs            | `status <job>` `wait <job>` `generations [--drafts]` `finalize-draft <id>`                                                                                                                                                |
-| Media           | `upload <file>` `media list` `describe <url\|file>` `download <url>`                                                                                                                                                      |
-| Stock media     | `stock search "<query>"` `stock import <ref>` (free, no credits)                                                                                                                                                          |
-| Everything else | `tools list [--lane assets\|asset_io\|project_data\|production]` `tools schema <name>` `call <tool> --args '<json>'`                                                                                                      |
-| Agents          | `skills install [--agent claude\|codex\|cursor]` `skills path`                                                                                                                                                            |
-| Utility         | `config get/set/path` `completion bash\|zsh` `docs` `--version`                                                                                                                                                           |
+`videodraft tools groups` prints these groups, `videodraft tools group <name>` what is in one, and `videodraft tools show <command>` one command with its settings, price and examples. `videodraft find "<task>"` gives the command for a task, for example `videodraft find "edit a video with HappyWan"`. `videodraft capabilities` says what works here: your CLI version, your account, and the apps on this computer. `videodraft <command> --help` lists every option.
+
+<!-- groups: all -->
+
+- **Generate**: Make or edit images, video, audio, avatars and 3D with AI.<br>`generate image` `remove-background image` `upscale image` `describe` `generate video` `edit video` `edit motion` `upscale video` `interpolate` `remove-background video` `finalize-draft` `generate voiceover` `generate dialogue` `generate audio` `generate music` `generate sound-effect` `generate voice-changer` `generate dub` `avatar script` `avatar create` `avatar render` `avatar fabric` `avatar h3-lipsync` `avatar lipsync` `generate 3d` `rig 3d` `models voices` `kling-voices list` `kling-voices create` `kling-voices delete` `upload` `download` `wait` `status`
+- **Cloud GPUs**: Render your own Blender scenes, or work on a GPU machine.<br>`render blender` `render batch` `render wait` `render status` `render list` `render cancel` `render resume` `render session start` `render session list` `render session status` `render session pause` `render session resume` `render session release` `render session delete` `render session scene` `render session run` `render session logs` `render session push` `render session pull` `render session sync` `render session snapshot` `render session snapshots` `render session snapshot-delete` `render session blender` `render prices` `render machine` `render stop`
+- **Agents**: Give work to coding agents, here or in the cloud, and read results.<br>`agent list` `agent start` `agent send` `agent wait` `agent result` `agent files` `agent stop` `agent archive` `agent delete` `agent computers` `agent computer` `agent models` `agent login` `agent logout` `agent about`
+- **Drive**: Your private folders: push, pull, find, move, trash.<br>`drive ls` `drive find` `drive versions` `drive share` `drive push` `drive pull` `drive url` `drive mkdir` `drive mv` `drive rename` `drive rm` `drive restore` `storage`
+- **Library**: Earlier work to reuse, characters, products, free stock.<br>`generations` `generation` `media list` `sessions list` `sessions current` `sessions name` `sessions create` `sessions reset` `models styles` `avatar list` `avatar get` `assets 3d list` `assets 3d get` `stock search` `stock import`
+- **Models**: What each model can do, its settings and its price.<br>`models image` `models video` `models` `models audio` `models 3d` `costs` `generate 3d` `rig 3d`
+- **Account**: Sign in, teams, credits, settings and help.<br>`whoami` `workspaces` `credits` `login` `logout` `elevenlabs status` `elevenlabs set` `elevenlabs enable` `elevenlabs disable` `elevenlabs remove` `elevenlabs voices` `find` `tools groups` `tools group` `tools show` `tools list` `tools schema` `call` `capabilities` `skills list` `skills show` `skills install` `skills path` `config get` `config set` `config path` `completion` `version` `docs`
+- **Web projects**: Projects in the web editor: storyboard, timeline, export.<br>`projects list` `projects get` `projects open` `projects favorite` `projects delete` `checkpoint list` `checkpoint create` `checkpoint restore` `create` `shots` `video-prompts` `attach` `generate music` `produce` `finalize` `export` `export-status`
+
+<!-- /groups -->
+
+`gpu` is a second name for `render`, and `teams` for `workspaces`.
 
 `call` reaches **every** VideoDraft API tool (the full MCP catalog), including ones without a curated command — new platform features work in the CLI the day they ship.
 
@@ -203,7 +204,7 @@ them; keep a `voice_id` inside its image-backed or video-backed element so the b
 ## For agents and scripts
 
 - `--json` on any command prints a single JSON document on stdout.
-- Exit codes: `0` ok · `1` error · `2` usage · `3` auth required · `4` insufficient credits.
+- Exit codes: `0` ok · `1` error · `2` usage · `3` auth required · `4` insufficient credits. `videodraft agent` also has `5`: you have to do something (answer, approve, sign in, add credits).
 - Async generations wait by default; `--no-wait` returns `{job_id}` immediately, `videodraft wait <job...>` resumes, `--wait-timeout 30m --wait-interval 5s` tune polling. A wait ends after 10 minutes by default (20 for an 8K image, 45 for a Kling 4.5 Preview clip) and the job keeps running. `videodraft wait` uses 10 minutes for every job, so pass `--wait-timeout 45m` for a 1080p Kling 4.5 Preview clip.
 - A wait keeps going through failed status checks for up to 5 minutes. Once a job has started, every error names its ID and the command that picks it up again (`details.job_id` and `details.resume_command` under `--json`). Scripts also get both on stderr as soon as the job starts.
 - If the reply to a paid command is lost, the job may have started and may be charged, so the CLI never starts it twice by itself. The error names the command that shows it, such as `videodraft generations --type video`: look there before you run the command again.
@@ -219,13 +220,22 @@ npx videodraft skills install                  # zero-install: npx fetches the C
 videodraft skills install                      # if the CLI is on PATH — auto-detects your installed agents
 videodraft skills install --agent claude,codex # target specific agents (repeatable/comma; --all for every agent)
 videodraft skills install --project            # into ./.claude/skills for just this repo (else global)
-videodraft skills show                         # print the skill (also: skills show editor|models|3d|examples|pipeline|render|--all)
+videodraft skills show                         # print the installed skill (its pages: --help)
 
 # Or install straight from the repo — no CLI on PATH needed first:
 npx -y skills add videodraft-ai/cli -g         # vercel-labs skills tool; npx -y skips npx's install prompt; -g = user scope
 gh skill install videodraft-ai/cli videodraft --scope user   # GitHub CLI; name the skill + user scope (else it lists / installs project-scoped)
 # Claude Code:  /plugin marketplace add videodraft-ai/cli   then  /plugin install videodraft@videodraft
 # Codex:        codex plugin marketplace add videodraft-ai/cli   then  codex plugin add videodraft@videodraft
+```
+
+The CLI also carries one short guide for each group. They come from the CLI itself, so they always fit its version, and an agent reads only what a task needs:
+
+```bash
+videodraft skills list                         # the guides
+videodraft skills show start                   # which one to read
+videodraft skills show generate                # one group
+videodraft skills show generate happy-wan      # one model, page or topic in it
 ```
 
 ## Environment variables
