@@ -36,6 +36,10 @@ export interface CliConfig {
   telemetry?: boolean;
   /** Epoch ms of the last npm update check. */
   last_update_check?: number;
+  /** What npm said then. */
+  latest_version?: string;
+  /** Epoch ms when somebody at a terminal was last told of a newer version. */
+  last_update_note?: number;
 }
 
 export const DEFAULT_BASE_URL = "https://app.videodraft.ai";

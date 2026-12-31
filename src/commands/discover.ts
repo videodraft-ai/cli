@@ -16,6 +16,7 @@ import path from "node:path";
 import type { Command } from "commander";
 import { buildContext, parseDuration } from "../cli/context.js";
 import { emit, fmt, note, type OutputContext } from "../cli/output.js";
+import { newerVersion } from "../cli/update-check.js";
 import {
   CATALOG,
   CATALOG_DATA,
@@ -442,6 +443,7 @@ export function registerDiscoverCommands(program: Command): void {
       }
 
       const local = localParts();
+      const update = ctx.out.json ? await newerVersion() : null;
       const groups = TOOL_GROUPS.map((group) => {
         const rights =
           access === "none" && group.id !== "account"
@@ -462,6 +464,8 @@ export function registerDiscoverCommands(program: Command): void {
       });
       const result = {
         version: VERSION,
+        // Without --json it is said below, as after every guide.
+        ...(update ? { update } : {}),
         server: ctx.baseUrl,
         signed_in: access === "unknown" ? null : access !== "none",
         access,

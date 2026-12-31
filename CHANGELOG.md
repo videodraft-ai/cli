@@ -5,6 +5,25 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-31
+
+### Added
+
+- Agents hear of a new version, too. Until now only a person at a terminal did, once
+  a day. `skills show`, `find`, `capabilities` and the other guides name the update
+  for the way the CLI was installed, and so does a command that this version doesn't
+  know. With `--json` it is the field `update`, only in `capabilities` and in such an
+  error. The copies in the Mac app and on cloud computers still come with those.
+
+### Changed
+
+- With the cloud sign-in new work goes to the person's Mac first, where it costs no
+  credits. `--on cloud` runs it in the cloud. A Mac that isn't ready is never replaced
+  by the cloud without a word: the answer says why, and what to do.
+- Assistants have no daily credit limit any more. `agent about` says what was used
+  today.
+- `agent computers` lists the Macs first.
+
 ## [0.54.0] - 2026-12-31
 
 ### Changed

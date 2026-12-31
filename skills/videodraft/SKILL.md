@@ -43,5 +43,6 @@ Results don't show up in the chat by themselves. Save them with `--download` and
 ## If something is missing
 
 - No `videodraft` command: `npx -y videodraft@latest` in its place, with the same words behind it. The same if it doesn't know a guide, because then it is too old.
+- It says that a new version is out: run the update it names.
 - No shell, only VideoDraft tools such as `generate_image`: start with `get_tool_catalog`.
 - Sign-in, CI, MCP and own provider keys: `videodraft skills show start connect`.

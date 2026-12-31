@@ -9,7 +9,7 @@ description: Give work to coding agents on the user's Macs or in the cloud with 
 
 - **In a chat of the VideoDraft Mac app** it just works.
 - **In the user's own terminal** the user allows it once with `videodraft agent login`. The app does the work, so it has to be open.
-- **Without the app,** on a server, on another computer or for an assistant of its own, it has a cloud sign-in. That works in the cloud and on the Macs that the user picks. Read `videodraft skills show agents assistants` first.
+- **Without the app,** on a server, on another computer or for an assistant of its own, it has a cloud sign-in. That works on the Macs that the user picks and in the cloud. Read `videodraft skills show agents assistants` first.
 
 <!-- commands: agents -->
 

@@ -1,13 +1,13 @@
 # Agents without the Mac app: an assistant with a sign-in of its own
 
-For a program outside of the VideoDraft app that should give work to the user's coding agents: a bot, a server, another computer. The user says once what it may do, where (in the cloud, on their Macs or both), and how many credits it can use in a day. The commands are the same as with the app.
+For a program outside of the VideoDraft app that should give work to the user's coding agents: a bot, a server, another computer. The user says once what it may do and where: on their Macs, in the cloud or both. The commands are the same as with the app.
 
 ## Sign in
 
 ```bash
 videodraft agent login --name "My assistant" --no-wait       # prints an address and a code, then ends
 videodraft agent login                                       # after the user allowed it: finishes the sign-in
-videodraft agent about                                       # what it may do, where, and today's credits
+videodraft agent about                                       # what it may do, where, and the credits it used today
 ```
 
 1. Give the user the address **and** the code. They open it, compare the code, pick the rights and allow it. The code is good for 10 minutes.
@@ -23,6 +23,8 @@ The key stays in a file that only this user account can read. Never print, copy 
 ## Give work, wait, read
 
 ```bash
+videodraft agent computers                                   # the user's Macs and the cloud: what is on, what is ready
+videodraft agent list --workspaces                           # what is there already
 videodraft agent start "Fix the failing test in the parser" --project site
 videodraft agent wait <task>                                 # until it ends or needs the user, then its answer
 videodraft agent files <workspace> --get report.md
@@ -30,7 +32,9 @@ videodraft agent archive <workspace>                         # when the user has
 ```
 
 - `--project` is needed when there is more than one. The error names them. It can't make a project.
-- Without `--on` the work runs on the usual cloud computer, or on the user's Mac when only that is picked. `videodraft agent computers` lists the names that `--on` takes. `here` is none of them: name the Mac.
+- **Where it runs:** without `--on` on the user's Mac, when they picked one that has the project. It costs no credits there. A project that is only in the cloud runs in the cloud. When the user says where, do that: `--on cloud`, or `--on` with a name of `videodraft agent computers`. `here` is none of them: name the Mac.
+- **A Mac that isn't ready** is an error, not a reason to use the cloud. Tell the user what it says, and use `--on cloud` when they want that.
+- **Reading starts nothing:** `computers`, `list`, `models`, `about` and `result` ask VideoDraft itself. No agent runs, no computer turns on, and it costs nothing. Never start a task only to find out what is there.
 - `--model` takes an id of `videodraft agent models`. Without it, it is the user's usual one.
 - `--then-sleep` puts its cloud computer to sleep when nothing works there any more.
 - `videodraft agent list --mine` shows only its own work, and `--on "Mac mini"` or `--on cloud` only what is there.
@@ -38,7 +42,7 @@ videodraft agent archive <workspace>                         # when the user has
 
 ## On a Mac
 
-The user picks the Mac when they allow the assistant, or later with Change in Settings > Cloud, and then turns the assistant on at that Mac, in Settings > Remote control. `videodraft agent computers` says when that is missing, when a Mac can't be reached, or when VideoDraft has to be updated there.
+Two steps, and only the user can do them. They pick the Mac when they allow the assistant, or later with Change in Settings > Cloud. Then they turn the assistant on **at that Mac**, in VideoDraft under Settings > Remote control. `videodraft agent computers` says when the second step is missing (`not allowed`), when a Mac can't be reached, or when VideoDraft has to be updated there. Tell the user right away: until then you see nothing of that Mac.
 
 - VideoDraft has to be open there. While it isn't, a task there needs the user.
 - Nothing costs credits there: only Claude, Codex or OpenCode with the user's own plan or key works, not Gemini, and no paid images, videos or GPUs. `videodraft agent models --on "Mac mini"` lists what it can take.
@@ -49,8 +53,7 @@ The user picks the Mac when they allow the assistant, or later with Change in Se
 Exit code 5 means that the user has to do something. Tell them what the message says, and don't try to get around it.
 
 - **It asks something, wants an approval or a sign-in:** only the user can answer that, in VideoDraft. Then wait again.
-- **The credits for today are used up:** the user can add some, or it goes on tomorrow with `videodraft agent send <chat> "Go on"`. Nothing goes on by itself.
-- **The user has no credits left.**
+- **The user has no credits left:** they can add some, or the work runs on their Mac.
 
 Exit code 3 means that the sign-in is gone. Ask the user before you sign in again: they may have removed it on purpose.
 
@@ -58,7 +61,9 @@ After a lost answer the error names an id. Run the same command again with `--re
 
 ## What costs credits
 
-In the cloud: models that VideoDraft pays for, images, videos and voices, GPUs, and the time a computer is on. With the user's own Claude, Codex or Gemini plan only the computer's time costs. All of it counts for the limit of the day. Reading, waiting and lists cost nothing, and they never turn a computer on.
+In the cloud: models that VideoDraft pays for, images, videos and voices, GPUs, and the time a computer is on. With the user's own Claude, Codex or Gemini plan only the computer's time costs. On a Mac nothing does. Reading, waiting and lists cost nothing, and they never turn a computer on.
+
+There is no daily limit. When the user names one, keep to it: `videodraft agent about` says what was used today. Ask before work that costs a lot, such as many videos.
 
 ## What it can't do
 

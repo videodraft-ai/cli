@@ -242,9 +242,16 @@ async function projectAtServer(
   const onIt = all.filter(
     (one) => plain(one.on) === plain(on) || one.id.startsWith(`mac:${on}:`),
   );
-  // Without a place new work goes to the cloud. And a Mac takes a project of the cloud when
-  // it has the same repository.
-  const places = !isNew ? [all] : isNamed ? [onIt, inCloud] : [inCloud, all];
+  // Without a place new work goes to a Mac first. And a Mac takes a project of the cloud
+  // when it has the same repository.
+  const onMacs = all.filter((one) => one.on !== undefined);
+  const places = !isNew
+    ? [all]
+    : isNamed
+      ? [onIt, inCloud]
+      : on === "cloud"
+        ? [inCloud]
+        : [onMacs, inCloud];
   for (const some of places) {
     const id = projectIn(some, wanted);
     if (id) return id;
@@ -287,7 +294,6 @@ const NEEDS: Record<string, string> = {
   "sign-in": "needs a sign-in",
   "github-sign-in": "needs a GitHub sign-in",
   credits: "needs credits",
-  limit: "at its credit limit for today",
   "plan-approval": "needs a yes to its plan",
   approval: "needs an approval",
   answer: "needs an answer",
@@ -481,7 +487,7 @@ export function registerAgentCommands(program: Command): void {
       )
       .addOption(
         on(
-          "where the new workspace runs: here (this Mac, default), cloud, the name of another Mac or of a cloud computer, or own for a new cloud computer of its own. With the cloud sign-in: a name of `agent computers` (default: the usual one)",
+          "where the new workspace runs: here (this Mac, default), cloud, the name of another Mac or of a cloud computer, or own for a new cloud computer of its own. With the cloud sign-in: a name of `agent computers` (default: the person's Mac, or the cloud when none is picked)",
         ),
       )
       .option(
@@ -908,7 +914,7 @@ export function registerAgentCommands(program: Command): void {
   agent
     .command("about")
     .description(
-      "Cloud sign-in only: what this assistant may do, where, and its credits for today",
+      "Cloud sign-in only: what this assistant may do, where, and what it has used today",
     )
     .action(async function (this: Command) {
       const { door, show } = begin(this);
@@ -952,7 +958,7 @@ export function registerAgentCommands(program: Command): void {
         const how = await logoutOfCloud();
         const words = {
           none: "Nobody was signed in.",
-          done: "Done. The key is deleted and works nowhere any more. What it started goes on, within its credits.",
+          done: "Done. The key is deleted and works nowhere any more. What it started goes on.",
           only_here:
             "The key is deleted here, but VideoDraft's server couldn't be reached. Until its person removes the assistant in VideoDraft, in Settings, the key would still work.",
         };
@@ -1075,12 +1081,12 @@ function placesOf(places: string[]): string {
   const macs = places.filter((place) => MAC_ID.test(place)).length;
   const others = places.filter((place) => !MAC_ID.test(place));
   return [
-    ...others.map((place) => PLACE_NAMES[place] ?? place),
     ...(macs > 0 ? [macs === 1 ? "a Mac" : `${macs} Macs`] : []),
+    ...others.map((place) => PLACE_NAMES[place] ?? place),
   ].join(", ");
 }
 
-function showAbout({ name, may, projects, places, credits }: AboutAssistant) {
+function showAbout({ name, may, projects, places, today }: AboutAssistant) {
   const o = makeOutput({});
   kv(o, [
     ["Name", name],
@@ -1090,11 +1096,7 @@ function showAbout({ name, may, projects, places, credits }: AboutAssistant) {
       projects === "all" ? "all" : projects.map((one) => one.name).join(", "),
     ],
     ["Places", placesOf(places)],
-    [
-      "Credits",
-      credits &&
-        `${credits.used} of ${credits.most} used today, until ${new Date(credits.endsAt).toLocaleString()}`,
-    ],
+    ["Credits", today && `${today.credits} used today`],
   ]);
 }
 
