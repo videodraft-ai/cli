@@ -51,8 +51,8 @@ export interface AssistantMac {
   name: string;
   /** What `on` takes for it. */
   on: string;
-  /** `away`: it can't be reached right now. `not_allowed`: nobody has turned this assistant on
-   * there. `old_app`: the VideoDraft app there has to be updated first. */
+  /** `away`: it can't be reached right now. `not_allowed`: it is off there, and only its person
+   * can turn it on. `old_app`: the VideoDraft app there has to be updated first. */
   state: "ready" | "away" | "not_allowed" | "old_app";
   /** Where a task goes without `on`. */
   usual?: true;

@@ -741,7 +741,7 @@ describe("the person's Macs", () => {
     expect(computers.map((one: any) => one.note)).toEqual([
       undefined,
       "Studio can't be reached right now. VideoDraft has to be open there.",
-      "The person has to turn this assistant on at Laptop, in Settings > Remote control.",
+      "Only the person can turn this assistant on at Laptop, in its Settings.",
       "VideoDraft has to be updated on Old one first.",
       ...[undefined, undefined],
     ]);
