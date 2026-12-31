@@ -30,6 +30,7 @@ type Answer =
   | [status: number, body: unknown, headers?: Record<string, string>];
 
 const realWrite = fs.writeFileSync;
+const isWindows = process.platform === "win32";
 const KEY = "vda_the-key";
 const LINK = "secret-link";
 const ABOUT = {
@@ -216,7 +217,8 @@ describe("agent login, without the app", () => {
     expect(shown()).toContain("`videodraft agent logout`");
     expect(shown()).not.toContain("the-secret");
     expect(saved()).toEqual({ [address]: { key: KEY } });
-    expect(fs.statSync(file("agent-cloud.json")).mode & 0o777).toBe(0o600);
+    if (!isWindows)
+      expect(fs.statSync(file("agent-cloud.json")).mode & 0o777).toBe(0o600);
     expect(fs.readdirSync(path.dirname(file("x")))).toEqual([
       "agent-cloud.json",
     ]);
@@ -244,7 +246,8 @@ describe("agent login, without the app", () => {
       ends_at: new Date(1_790_000_600_000).toISOString(),
     };
     expect(await json("login", "--no-wait")).toEqual(waits);
-    expect(fs.statSync(file("agent-cloud.json")).mode & 0o777).toBe(0o600);
+    if (!isWindows)
+      expect(fs.statSync(file("agent-cloud.json")).mode & 0o777).toBe(0o600);
     expect(await json("login", "--no-wait")).toEqual(waits);
     expect(await json("login", "--no-wait")).toMatchObject({ allowed: true });
     expect(methods()).toEqual(["begin", "collect", "collect", "me"]);
@@ -497,7 +500,8 @@ describe("the key", () => {
   });
 });
 
-describe("with both sign-ins", () => {
+// The app is on a Mac, and its door is a socket file.
+describe.skipIf(isWindows)("with both sign-ins", () => {
   let app: http.Server;
   let ops: string[];
   beforeEach(async () => {

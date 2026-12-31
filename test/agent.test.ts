@@ -263,7 +263,7 @@ describe("agent start", () => {
       ...{ message: "Cut the trailer", on: "cloud", projectId: PROJECT },
       ...{ baseBranch: "main", name: "Trailer", title: "Cut" },
       ...{ model: "m", effort: "high", permission: "ask", report: false },
-      files: [path.resolve("a.mp4"), "/b/c.mp4"],
+      files: [path.resolve("a.mp4"), path.resolve("/b/c.mp4")],
       requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
   });
@@ -520,7 +520,7 @@ describe("another Mac", () => {
       {
         op: "ade_create_workspace",
         args: {
-          ...{ message: "Cut it", on: MAC, files: ["/a.mp4"] },
+          ...{ message: "Cut it", on: MAC, files: [path.resolve("/a.mp4")] },
           requestId: expect.any(String),
         },
       },

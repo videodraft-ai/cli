@@ -15,7 +15,9 @@ export function keyFile(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   const { VIDEODRAFT_CONFIG_DIR: ours, VIDEODRAFT_APP_DATA: app } = env;
-  const isOfTheApp = ours && app && !path.relative(app, ours).startsWith("..");
+  const way = ours && app ? path.relative(app, ours) : "..";
+  // On Windows it is a whole path when the two are on different drives.
+  const isOfTheApp = !way.startsWith("..") && !path.isAbsolute(way);
   const dir = configDir(
     isOfTheApp ? { ...env, VIDEODRAFT_CONFIG_DIR: undefined } : env,
   );

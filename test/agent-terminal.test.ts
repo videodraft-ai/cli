@@ -16,6 +16,8 @@ interface Asked {
 }
 type Answer = [status: number, body: object];
 
+/** The app is on a Mac. Windows has no socket files that Node can open. */
+const isWindows = process.platform === "win32";
 const KEY = "vdt_the-key";
 const ALLOWED: Answer = [
   200,
@@ -122,7 +124,7 @@ const problem = async (...args: string[]): Promise<CliError> =>
   );
 const shown = () => stderr.join("");
 
-describe("agent login", () => {
+describe.skipIf(isWindows)("agent login", () => {
   it("shows the number that the app shows, and keeps the key for the person alone", async () => {
     answers = [ALLOWED];
     expect(await run("login")).toBe("");
@@ -211,7 +213,7 @@ describe("agent login", () => {
   });
 });
 
-describe("agent logout", () => {
+describe.skipIf(isWindows)("agent logout", () => {
   it("ends the right in the app and deletes the key", async () => {
     save(KEY);
     answers = [said({ removed: true })];
@@ -234,7 +236,7 @@ describe("agent logout", () => {
   });
 });
 
-describe("a terminal that is allowed", () => {
+describe.skipIf(isWindows)("a terminal that is allowed", () => {
   beforeEach(() => save(KEY));
 
   it("sends its key and where it is, up to the mark of the app's workspace", async () => {
@@ -343,7 +345,7 @@ describe("a terminal that is allowed", () => {
   });
 });
 
-describe("what a terminal names", () => {
+describe.skipIf(isWindows)("what a terminal names", () => {
   const projects = [
     { id: "p1", name: "Harbor", path: "/a/harbor" },
     { id: "p2", name: "Notes", path: "/a/notes" },
