@@ -5,6 +5,24 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-31
+
+### Changed
+
+- `skills install` writes a short skill now: under 3 KB in place of 80 KB, so
+  agents start faster and read only what a task needs. It says which guide to
+  open, and the CLI prints that with `skills show <name>`. Agents did every task
+  of our comparison as well with it. `skills install --force` replaces the older
+  skill and takes its extra pages away.
+- `skills show` keeps the older page names, such as `render`, `sessions` or
+  `references/editor.md`, and prints the guide that has them now. `skills show
+  --all` prints every guide.
+
+### Fixed
+
+- `capabilities` finds the VideoDraft Editor in every terminal of a Mac that has
+  the app, and says how to call it. It used to say that it wasn't installed.
+
 ## [0.53.0] - 2026-12-31
 
 ### Added

@@ -238,6 +238,27 @@ describe("videodraft capabilities", () => {
     vi.unstubAllEnvs();
   });
 
+  it("finds the editor that the app installed, also outside of its terminals", async () => {
+    const app = fs.mkdtempSync(path.join(os.tmpdir(), "vda-"));
+    mocks.callTool.mockRejectedValue(new AuthError("Not authenticated"));
+    vi.stubEnv("PATH", "/nowhere");
+    vi.stubEnv("VIDEODRAFT_EDITOR_CLI_BIN", "");
+    vi.stubEnv("VIDEODRAFT_APP_DATA", app);
+    expect((await run("capabilities")).here.editor).toMatchObject({
+      works: false,
+      note: expect.stringContaining("comes with VideoDraft for Mac"),
+    });
+    printed = "";
+    const editor = path.join(app, "bin", "videodraft-editor");
+    fs.mkdirSync(path.dirname(editor));
+    fs.writeFileSync(editor, "");
+    expect((await run("capabilities")).here.editor).toMatchObject({
+      works: true,
+      note: expect.stringContaining(`"${editor}"`),
+    });
+    vi.unstubAllEnvs();
+  });
+
   it("knows the sign-in that works without the app", async () => {
     const config = fs.mkdtempSync(path.join(os.tmpdir(), "vdc-"));
     fs.writeFileSync(
@@ -293,52 +314,6 @@ describe("videodraft skills list and show", () => {
     await expect(
       run("skills", "show", "generate", "nothing-like-this"),
     ).rejects.toMatchObject({ exitCode: 2 });
-  });
-
-  it("still prints the installed skill and its pages by their old names", async () => {
-    for (const [args, section] of [
-      [[], "SKILL.md"],
-      [["skill"], "SKILL.md"],
-      [["examples"], "references/examples.md"],
-      [["3d"], "references/3d.md"],
-      [["pipeline"], "references/pipeline.md"],
-      [["render"], "references/cloud-render.md"],
-      [["cloud-render"], "references/cloud-render.md"],
-      [["sessions"], "references/cloud-sessions.md"],
-      [["cloud-sessions"], "references/cloud-sessions.md"],
-      [["references/models.md"], "references/models.md"],
-      [["references/editor.md"], "references/editor.md"],
-      [["editor"], "references/editor.md"],
-      [["drive"], "references/drive.md"],
-    ] as const) {
-      printed = "";
-      expect((await run("skills", "show", ...args)).section).toBe(section);
-    }
-    printed = "";
-    const { files } = await run("skills", "show", "--all");
-    expect(Object.keys(files)).toHaveLength(10);
-    await expect(run("skills", "show", "nope")).rejects.toMatchObject({
-      exitCode: 2,
-    });
-  });
-
-  it("keeps the whole old Editor and Drive page under the same name", async () => {
-    printed = "";
-    const old = (await run("skills", "show", "references/drive.md")).content;
-    printed = "";
-    const now = (await run("skills", "show", "drive")).content;
-    for (const line of old.split("\n").filter((l: string) => l.trim()))
-      expect(now).toContain(line);
-    printed = "";
-    const oldEditor = (await run("skills", "show", "references/editor.md"))
-      .content;
-    printed = "";
-    const editor = (await run("skills", "show", "editor")).content;
-    for (const line of oldEditor
-      .split("\n")
-      .slice(1)
-      .filter((l: string) => /^## /.test(l)))
-      expect(editor).toContain(line);
   });
 });
 

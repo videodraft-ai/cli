@@ -312,7 +312,10 @@ function door(env: NodeJS.ProcessEnv = process.env): {
   return { folder, file: path.join(folder, "terminal.sock") };
 }
 
-function appFolder(env: NodeJS.ProcessEnv): string | undefined {
+/** Where the app keeps its things, also when it isn't installed. */
+export function appFolder(
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
   // The app's own terminals name it.
   if (env.VIDEODRAFT_APP_DATA) return path.resolve(env.VIDEODRAFT_APP_DATA);
   if (process.platform !== "darwin") return undefined;

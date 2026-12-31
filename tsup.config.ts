@@ -11,8 +11,7 @@ const pkgVersion: string = JSON.parse(
   readFileSync(new URL("./package.json", import.meta.url), "utf8"),
 ).version;
 
-// Same rationale for the agent skill: bake the whole skill tree (SKILL.md +
-// references/*) into the executable as one JSON blob so the compiled binary
+// Same rationale for the agent skill: bake the whole skill tree into the executable as one JSON blob so the compiled binary
 // (bun build --compile) can serve/install it without an import.meta.url-relative
 // fs read (which fails in the embedded virtual FS). skills.ts reads
 // __SKILL_ASSETS__ and falls back to reading disk in tsx dev. The tree is walked
@@ -34,7 +33,7 @@ function readSkillTree(
 const skillAssets = readSkillTree(skillRoot, skillRoot);
 
 // The short guides, one for each group (`skills list`, `skills show <group>`).
-// Not under skills/: that folder is what gets installed. See commands/guides.ts.
+// Not under skills/: that folder is what gets installed, and it has only the first of them.
 const guideRoot = fileURLToPath(new URL("./guides", import.meta.url));
 const guideAssets = readSkillTree(guideRoot, guideRoot);
 

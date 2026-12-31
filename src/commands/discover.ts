@@ -30,7 +30,7 @@ import {
 } from "../catalog/index.js";
 import { AuthError, CliError, EXIT, UsageError } from "../core/errors.js";
 import { hasCloudKey } from "../core/agent-server.js";
-import { canAskApp, isInChat } from "../core/mac-app.js";
+import { appFolder, canAskApp, isInChat } from "../core/mac-app.js";
 import { VERSION } from "../version.js";
 
 function line(text: string): void {
@@ -212,8 +212,13 @@ type Access = "full" | "drive" | "none" | "unknown";
 export function localParts(env: NodeJS.ProcessEnv = process.env) {
   // The Mac app and cloud workspaces set this for every chat they run.
   const insideApp = Boolean(env.VIDEODRAFT_CLI_BIN);
+  // The app puts it into its folder and on PATH in its own terminals, not in others.
+  const folder = appFolder(env);
+  const installed = folder && path.join(folder, "bin", "videodraft-editor");
   const editor =
-    Boolean(env.VIDEODRAFT_EDITOR_CLI_BIN) || onPath("videodraft-editor", env);
+    env.VIDEODRAFT_EDITOR_CLI_BIN ||
+    (onPath("videodraft-editor", env) && "videodraft-editor") ||
+    (installed && fs.existsSync(installed) && installed);
   const app = canAskApp(env);
   const agents = app || (!isInChat(env) && hasCloudKey());
   return {
@@ -224,9 +229,9 @@ export function localParts(env: NodeJS.ProcessEnv = process.env) {
         : "Not inside a VideoDraft app chat.",
     },
     editor: {
-      works: editor,
+      works: Boolean(editor),
       note: editor
-        ? "Use the videodraft_editor tools, or videodraft-editor in the terminal. Guide: videodraft skills show editor."
+        ? `Use the videodraft_editor tools, or ${editor === installed ? `"${installed}"` : "videodraft-editor"} in the terminal. Guide: videodraft skills show editor.`
         : "The native editor is not installed here. It comes with VideoDraft for Mac.",
     },
     creative_apps: {

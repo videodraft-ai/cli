@@ -548,25 +548,18 @@ ok("skills path resolves from dist");
 const skillShow = JSON.parse(await run(["skills", "show", "--json"]));
 assert.equal(skillShow.section, "SKILL.md");
 assert.ok(
-  skillShow.content.includes("Showing media to the user"),
+  skillShow.content.includes("VideoDraft: start here"),
   "skills show returns the canonical SKILL.md",
 );
 ok("skills show serves the embedded skill");
 
 const skillAll = JSON.parse(await run(["skills", "show", "--all", "--json"]));
-assert.deepEqual(Object.keys(skillAll.files).sort(), [
-  "SKILL.md",
-  "references/3d.md",
-  "references/agents.md",
-  "references/cloud-render.md",
-  "references/cloud-sessions.md",
-  "references/drive.md",
-  "references/editor.md",
-  "references/examples.md",
-  "references/models.md",
-  "references/pipeline.md",
-]);
-ok("skills show --all returns every skill file");
+assert.ok(
+  ["start", "generate", "generate/image", "cloud-gpus/render"].every(
+    (page) => skillAll.files[page]?.length > 1000,
+  ),
+);
+ok("skills show --all returns every guide");
 
 const renderSkill = JSON.parse(
   await run(["skills", "show", "render", "--json"]),

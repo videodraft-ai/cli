@@ -220,7 +220,7 @@ npx videodraft skills install                  # zero-install: npx fetches the C
 videodraft skills install                      # if the CLI is on PATH — auto-detects your installed agents
 videodraft skills install --agent claude,codex # target specific agents (repeatable/comma; --all for every agent)
 videodraft skills install --project            # into ./.claude/skills for just this repo (else global)
-videodraft skills show                         # print the installed skill (its pages: --help)
+videodraft skills show                         # print the installed skill
 
 # Or install straight from the repo — no CLI on PATH needed first:
 npx -y skills add videodraft-ai/cli -g         # vercel-labs skills tool; npx -y skips npx's install prompt; -g = user scope
@@ -229,7 +229,7 @@ gh skill install videodraft-ai/cli videodraft --scope user   # GitHub CLI; name 
 # Codex:        codex plugin marketplace add videodraft-ai/cli   then  codex plugin add videodraft@videodraft
 ```
 
-The CLI also carries one short guide for each group. They come from the CLI itself, so they always fit its version, and an agent reads only what a task needs:
+The skill is short: it says which guide to read for which task. The guides come from the CLI itself, so they always fit its version, and an agent reads only what a task needs:
 
 ```bash
 videodraft skills list                         # the guides

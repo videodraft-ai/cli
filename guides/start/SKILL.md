@@ -1,6 +1,6 @@
 ---
 name: videodraft
-description: Create and edit AI videos, images, 3D meshes, voiceovers, music, sound effects, dialogue, dubbing, avatar videos and upscales with VideoDraft; render Blender scenes on cloud GPUs; give work to coding agents, here or in the cloud; keep files in Drive; find earlier work and free stock; edit in the VideoDraft Editor. Use whenever the user mentions VideoDraft, asks for one of these, or wants to download a video from YouTube, Instagram, TikTok, X or another site.
+description: Create and edit AI videos, images, ads, explainers, storyboards, 3D meshes, voiceovers, music, sound effects, dialogue, dubbing, avatar videos and upscales with VideoDraft; render Blender scenes on cloud GPUs; give work to coding agents, here or in the cloud; keep files in Drive; find earlier work and free stock; cut, caption and export in the VideoDraft Editor. Use whenever the user mentions VideoDraft, asks for one of these, or wants to download a video from YouTube, Instagram, TikTok, X or another site.
 ---
 
 # VideoDraft: start here
@@ -36,4 +36,12 @@ videodraft capabilities                        # what works here, with these rig
 - `--json` works on every command. Exit codes: 0 ok, 1 error, 2 wrong use, 3 not signed in, 4 not enough credits (tell the user, don't retry).
 - Not signed in: ask the user to run `videodraft login` in their terminal. Never ask for a key in the chat.
 
-Sign-in, CI, MCP and own provider keys: `videodraft skills show start connect`.
+## Showing media
+
+Results don't show up in the chat by themselves. Save them with `--download` and link the file in your answer: `[the clip](./media/clip.mp4)`. Only a local path shows a picture or a player.
+
+## If something is missing
+
+- No `videodraft` command: `npx -y videodraft@latest` in its place, with the same words behind it. The same if it doesn't know a guide, because then it is too old.
+- No shell, only VideoDraft tools such as `generate_image`: start with `get_tool_catalog`.
+- Sign-in, CI, MCP and own provider keys: `videodraft skills show start connect`.
