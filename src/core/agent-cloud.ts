@@ -145,7 +145,6 @@ async function computers(_: unknown, how: CloudPatience): Promise<Reply> {
   } = await call("computers", {}, how);
   return {
     computers: [
-      ...inCloud.map((one: Reply) => ({ ...one, kind: "cloud" })),
       ...macs.map((mac: AssistantMac) => ({
         ...{ ...mac, id: `mac:${mac.id}`, kind: "mac" },
         ...(mac.state === "ready"
@@ -153,6 +152,7 @@ async function computers(_: unknown, how: CloudPatience): Promise<Reply> {
           : // A state that is new since this version still shows.
             { note: NOT_READY[mac.state]?.(mac.name) }),
       })),
+      ...inCloud.map((one: Reply) => ({ ...one, kind: "cloud" })),
     ],
     ...reply,
   };

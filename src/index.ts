@@ -16,7 +16,11 @@ import {
   maybePrintFirstRunNotice,
   shutdown as telemetryShutdown,
 } from "./cli/telemetry.js";
-import { maybeCheckForUpdate } from "./cli/update-check.js";
+import {
+  maybeSayUpdate,
+  newerVersion,
+  updateWords,
+} from "./cli/update-check.js";
 import { buildProgram } from "./program.js";
 import { configureProxy } from "./core/proxy.js";
 
@@ -44,7 +48,7 @@ async function main(): Promise<void> {
       ok: true,
       duration_ms: Date.now() - startedAt,
     });
-    await maybeCheckForUpdate();
+    await maybeSayUpdate(commandPath, process.argv.includes("--json"));
   } catch (err: any) {
     if (err instanceof CommanderError) {
       // Usage error / help / version. Map exit code; for real errors (non-zero)
@@ -53,11 +57,14 @@ async function main(): Promise<void> {
       const code = err.exitCode === 0 ? 0 : EXIT.USAGE;
       if (code !== 0) {
         const out = makeOutput({ json: process.argv.includes("--json") });
+        // A command that an old version doesn't know looks like this.
+        const newer = await newerVersion();
+        const update = newer ? updateWords(newer) : undefined;
         if (out.json) {
           process.stdout.write(
-            `${JSON.stringify({ error: err.message, exit_code: code, code: err.code }, null, 2)}\n`,
+            `${JSON.stringify({ error: err.message, exit_code: code, code: err.code, update }, null, 2)}\n`,
           );
-        }
+        } else if (update) process.stderr.write(`${update}\n`);
         capture("cli_command", {
           command: commandPath,
           ok: false,
@@ -68,6 +75,8 @@ async function main(): Promise<void> {
       process.exitCode = code;
     } else if (err instanceof CliError) {
       const out = makeOutput({ json: process.argv.includes("--json") });
+      const newer = err.exitCode === EXIT.USAGE ? await newerVersion() : null;
+      const update = newer ? updateWords(newer) : undefined;
       if (out.json) {
         process.stdout.write(
           `${JSON.stringify(
@@ -75,6 +84,7 @@ async function main(): Promise<void> {
               error: err.message,
               exit_code: err.exitCode,
               hint: err.hint,
+              update,
               ...(err.data !== undefined ? { details: err.data } : {}),
             },
             null,
@@ -84,6 +94,7 @@ async function main(): Promise<void> {
       } else {
         process.stderr.write(`${fmt.red(out, "Error:")} ${err.message}\n`);
         if (err.hint) process.stderr.write(`${fmt.dim(out, err.hint)}\n`);
+        if (update) process.stderr.write(`${update}\n`);
       }
       process.exitCode = err.exitCode;
       capture("cli_command", {

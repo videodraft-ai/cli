@@ -36,7 +36,7 @@ const LINK = "secret-link";
 const ABOUT = {
   ...{ id: "a", name: "Grok Bot", may: "delegate", projects: "all" },
   places: ["cloud"],
-  credits: { used: 38, most: 100, endsAt: 1_800_000_000_000 },
+  today: { credits: 38, endsAt: 1_800_000_000_000 },
 };
 const STARTED = {
   ...{ status: "starting", on: "cloud", taskId: "t", requestId: "r" },
@@ -198,7 +198,7 @@ const methods = () => asked.map(({ method }) => method);
 describe("agent login, without the app", () => {
   it("shows the address and the code, and whose account said yes", async () => {
     answers = { begin: [BEGUN], collect: [WAITING, WAITING, allowed()] };
-    expect(await run("login", "--name", "Grok Bot")).toContain("38 of 100");
+    expect(await run("login", "--name", "Grok Bot")).toContain("38 used today");
     expect(asked).toEqual([
       { method: "begin", key: undefined, body: { name: "Grok Bot" } },
       ...Array(3).fill({
@@ -733,16 +733,17 @@ describe("the person's Macs", () => {
     expect(reply).toEqual({
       note: "Its own computer is made with its first task.",
     });
-    expect(computers.slice(0, 2)).toEqual([
-      { ...main, kind: "cloud" },
+    // Its person's Macs come first there, and so they do here.
+    expect([computers[0], computers.at(-1)]).toEqual([
       { ...mac("mac:m1", "Mac mini", "ready"), kind: "mac" },
+      { ...main, kind: "cloud" },
     ]);
     expect(computers.map((one: any) => one.note)).toEqual([
-      ...[undefined, undefined],
+      undefined,
       "Studio can't be reached right now. VideoDraft has to be open there.",
       "The person has to turn this assistant on at Laptop, in Settings > Remote control.",
       "VideoDraft has to be updated on Old one first.",
-      undefined,
+      ...[undefined, undefined],
     ]);
     const printed = await run("computers");
     expect(printed).toMatch(
@@ -789,8 +790,7 @@ describe("the person's Macs", () => {
       start: [[200, STARTED]],
     };
     for (const [args, asks, body] of [
-      // The cloud comes first where nobody says where.
-      [[], {}, { projectId: "p1" }],
+      [["--on", "cloud"], { on: "cloud" }, { on: "cloud", projectId: "p1" }],
       [["--on", "mac MINI"], {}, { on: "mac MINI", projectId: "mac:m1:p9" }],
       [["--on", "m2"], {}, { on: "m2", projectId: "mac:m2:p9" }],
       [
@@ -810,9 +810,22 @@ describe("the person's Macs", () => {
         ["start", { message: "x", ...body, requestId: expect.any(String) }],
       ]);
     }
+    // A Mac comes first where nobody says where, also before the same one in the cloud.
+    answers = { ...answers, projects: [[200, { projects: [site(), onMini] }]] };
+    await run("start", "x", "--project", "site");
+    expect(asked.at(-1)!.body).toMatchObject({ projectId: "mac:m1:p9" });
+    // Then only an id or a place can say which.
+    answers = {
+      ...answers,
+      projects: [[200, { projects: [site(), onMini, onAir] }]],
+    };
+    expect((await problem("start", "x", "--project", "site")).hint).toBe(
+      "Name one by its id: mac:m1:p9 (a/site, Mac mini), mac:m3:p9 (a/site, Maya’s Air)",
+    );
+    // Nobody's Mac has it: the server knows where it can run.
     answers = { ...answers, projects: [[200, { projects: [site()] }]] };
-    await run("start", "x", "--project", "site", "--on", "cloud");
-    expect(asked.at(-2)!.body).toEqual({ on: "cloud" });
+    await run("start", "x", "--project", "site");
+    expect(asked.at(-1)!.body).toMatchObject({ projectId: "p1" });
     // Only a Mac has it.
     answers = { ...answers, projects: [[200, { projects: [onMini] }]] };
     await run("start", "x", "--project", "site");
@@ -879,7 +892,7 @@ describe("the person's Macs", () => {
     const places = ["cloud", "mac:m1", "mac:m2"];
     answers = { me: [[200, { ...ABOUT, places }]] };
     const printed = await run("about");
-    expect(printed).toContain("the person's cloud computers, 2 Macs");
+    expect(printed).toContain("2 Macs, the person's cloud computers");
     expect(printed).not.toContain("mac:m1");
     expect(await json("about")).toMatchObject({ places });
     answers = { me: [[200, { ...ABOUT, places: ["mac:m1"] }]] };

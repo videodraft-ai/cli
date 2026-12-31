@@ -27,8 +27,8 @@ export interface AboutAssistant {
   may: AssistantMay;
   projects: "all" | Array<{ id: string; name: string }>;
   places: AssistantPlace[];
-  /** Only who may `delegate` has some. */
-  credits?: { used: number; most: number; endsAt: number };
+  /** The credits that its tasks have used today. Only for who may `delegate`. */
+  today?: { credits: number; endsAt: number };
 }
 
 export interface AssistantComputer {
@@ -54,6 +54,8 @@ export interface AssistantMac {
   /** `away`: it can't be reached right now. `not_allowed`: nobody has turned this assistant on
    * there. `old_app`: the VideoDraft app there has to be updated first. */
   state: "ready" | "away" | "not_allowed" | "old_app";
+  /** Where a task goes without `on`. */
+  usual?: true;
 }
 
 export interface AssistantProject {
@@ -123,15 +125,14 @@ export type TaskState =
   | "finished"
   | "failed"
   | "stopped";
-/** What a task needs its person for. `limit`: today's credits are used up. */
+/** What a task needs its person for. */
 export type TaskNeed =
   | "answer"
   | "approval"
   | "plan-approval"
   | "sign-in"
   | "github-sign-in"
-  | "credits"
-  | "limit";
+  | "credits";
 
 /** One message of the assistant, and the answer to it. */
 export interface AssistantTask {
