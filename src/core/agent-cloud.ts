@@ -131,7 +131,7 @@ const NOT_READY: Record<
   away: (name) =>
     `${name} can't be reached right now. VideoDraft has to be open there.`,
   not_allowed: (name) =>
-    `The person has to turn this assistant on at ${name}, in Settings > Remote control.`,
+    `Only the person can turn this assistant on at ${name}, in its Settings.`,
   old_app: (name) => `VideoDraft has to be updated on ${name} first.`,
 };
 

@@ -5,6 +5,15 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.55.1] - 2026-12-31
+
+### Changed
+
+- The guide for assistants: from the next VideoDraft for Mac on, a task on a Mac works
+  like the person's own chats there, with every model, their connected tools and
+  VideoDraft credits. `agent models --on <Mac>` says who pays. An assistant can work
+  there as soon as the person picks that Mac, and they can turn it off there.
+
 ## [0.55.0] - 2026-12-31
 
 ### Added
