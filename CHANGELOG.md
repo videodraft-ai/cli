@@ -5,6 +5,16 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.56.0] - 2027-01-01
+
+### Changed
+
+- An assistant can go on with the person's own chats: `agent send` and
+  `agent start --workspace` work there, too, in the projects and places that the person
+  picked. They can turn that off. On a Mac it needs VideoDraft 0.30.
+- The guides say it plainly: work stays on this computer. Agents use the cloud, a cloud
+  GPU or another Mac only when the user asks for it, or when a rule of theirs does.
+
 ## [0.55.1] - 2026-12-31
 
 ### Changed

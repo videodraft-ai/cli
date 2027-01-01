@@ -27,6 +27,9 @@ export interface AboutAssistant {
   may: AssistantMay;
   projects: "all" | Array<{ id: string; name: string }>;
   places: AssistantPlace[];
+  /** Only for who may `delegate`. `true`: `send` and `start` also work in its person's own
+   * chats and workspaces. `false`: there it can only read. */
+  personChats?: boolean;
   /** The credits that its tasks have used today. Only for who may `delegate`. */
   today?: { credits: number; endsAt: number };
 }
@@ -292,8 +295,8 @@ export interface AssistantMethods {
     in: Once & { workspaceId: string; files: string[] };
     out: { workspaceId: string; files: Array<{ path: string; size: number }> };
   };
-  /** In a new workspace, or in a new chat of one of its own (`workspaceId`). `on`: a cloud
-   * computer or one of its Macs. */
+  /** In a new workspace, or in a new chat of one that is there (`workspaceId`): its own, or
+   * its person's with `personChats`. `on`: a cloud computer or one of its Macs. */
   start: {
     in: Once & {
       message: string;
@@ -321,6 +324,7 @@ export interface AssistantMethods {
     };
     out: AssistantStarted;
   };
+  /** In a chat of its person only what it has asked for itself. */
   stop: {
     in: { chatId: string };
     out: {

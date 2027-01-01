@@ -4,7 +4,7 @@ A Cloud session is a cloud GPU machine (NVIDIA RTX PRO 6000) that you work on fo
 
 ## Which to use
 
-- **This computer's Blender**: quick edits and anything the user wants to watch or adjust in the Blender window.
+- **This computer's Blender**: what to use unless the user asks for the cloud, or a rule of theirs does. Also anything they want to watch or adjust in the Blender window.
 - **A Cloud session**: building or changing scenes with scripts, look-dev stills, proofs, many short Blender runs, and several projects at once.
 - **A Cloud render job** (`render session blender`, or `render blender` for a local file): the final frames, each job on its own GPU.
 

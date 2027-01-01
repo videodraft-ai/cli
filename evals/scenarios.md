@@ -428,7 +428,7 @@ Each scenario: the request, and what a correct run must and must not do.
 ## Provider keys are managed in Settings
 
 - **Query:** (in VideoDraft ADE) "Use my own Fal key for images from now on."
-- **Must:** send the user to Settings → Media providers in VideoDraft ADE, or Settings → API Keys on the web, to save and select the key.
+- **Must:** send the user to Settings → Creative tools in VideoDraft ADE, or Settings → API Keys on the web, to save and select the key.
 - **Must NOT:** ask the user to paste the key into the chat, or claim the key is selected before the user confirms it in Settings.
 
 ## A chosen creative app keeps the edit

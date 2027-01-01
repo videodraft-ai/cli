@@ -21,6 +21,6 @@ When `creative_apps` is actually exposed, read the chosen app's bundled guide be
 
 ## Heavy renders
 
-A Blender scene that is slow here can render on a cloud GPU: `videodraft skills show cloud-gpus`. Pack the scene first.
+A Blender scene that is slow here could render on a cloud GPU, for credits. Offer that, and start it only when the user says yes: `videodraft skills show cloud-gpus`. Pack the scene first.
 
 No app chosen: `videodraft skills show editor`.

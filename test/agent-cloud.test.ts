@@ -163,7 +163,8 @@ afterEach(async () => {
   process.exitCode = undefined;
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
-  fs.rmSync(home, { recursive: true, force: true });
+  // Windows can still hold a file for a moment.
+  fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   expect(shown).not.toMatch(/vda_[^…]/);
   expect(shown).not.toContain(LINK);
 });
@@ -708,7 +709,7 @@ describe("the person's Macs", () => {
       ...{ id, name, on: name, state },
     });
     const main = {
-      ...{ id: "main", name: "Main computer", on: "main", state: "asleep" },
+      ...{ id: "main", name: "Cloud", on: "main", state: "asleep" },
       ...{ workspaces: 2, working: 0, usual: true },
     };
     answers = {
@@ -747,7 +748,7 @@ describe("the person's Macs", () => {
     ]);
     const printed = await run("computers");
     expect(printed).toMatch(
-      /Main computer +asleep +2 +0 +main \(the usual one\)/,
+      /Cloud +asleep +2 +0 +main \(the usual one\)/,
     );
     expect(printed).toMatch(/Mac mini +ready +Mac mini/);
     expect(printed).toMatch(/Laptop +not allowed +Laptop/);
