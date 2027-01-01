@@ -31,6 +31,7 @@ import {
 } from "../catalog/index.js";
 import { AuthError, CliError, EXIT, UsageError } from "../core/errors.js";
 import { hasCloudKey } from "../core/agent-server.js";
+import { MEDIA_OFF } from "../core/media-key.js";
 import { appFolder, canAskApp, isInChat } from "../core/mac-app.js";
 import { VERSION } from "../version.js";
 
@@ -207,7 +208,7 @@ function onPath(name: string, env: NodeJS.ProcessEnv = process.env): boolean {
   );
 }
 
-type Access = "full" | "drive" | "none" | "unknown";
+type Access = "full" | "drive" | "agents" | "none" | "unknown";
 
 /** What the parts that depend on this computer can do. */
 export function localParts(env: NodeJS.ProcessEnv = process.env) {
@@ -419,6 +420,7 @@ export function registerDiscoverCommands(program: Command): void {
       let access: Access = "unknown";
       let account: Record<string, unknown> | undefined;
       let problem: string | undefined;
+      let only: string | undefined;
       if (!opts.offline) {
         try {
           const who: any = await withLimit(
@@ -435,6 +437,11 @@ export function registerDiscoverCommands(program: Command): void {
           const message = String(err?.message ?? err);
           if (err instanceof AuthError || err?.exitCode === EXIT.AUTH)
             access = "none";
+          // An assistant whose person lets it give tasks, and nothing else.
+          else if (err?.data?.reason === MEDIA_OFF) {
+            access = "agents";
+            only = `${err.message} ${err.hint}`;
+          }
           // Keys made for one workspace's files say so themselves.
           else if (/can only use VideoDraft Drive/.test(message))
             access = "drive";
@@ -450,7 +457,9 @@ export function registerDiscoverCommands(program: Command): void {
             ? "Sign in first: videodraft login."
             : access === "drive" && group.id !== "drive"
               ? "This key can only use Drive."
-              : undefined;
+              : access === "agents" && group.id !== "account"
+                ? "This sign-in is only for agents."
+                : undefined;
         // Agents have sign-ins of their own.
         const agents = group.id === "agents" ? local.agents : undefined;
         const why = agents ? (agents.works ? undefined : agents.note) : rights;
@@ -471,6 +480,7 @@ export function registerDiscoverCommands(program: Command): void {
         access,
         ...(account ? { account } : {}),
         ...(problem ? { problem } : {}),
+        ...(only ? { note: only } : {}),
         groups,
         here: local,
         spending:
@@ -485,11 +495,13 @@ export function registerDiscoverCommands(program: Command): void {
             ? "Not signed in. Run: videodraft login"
             : access === "drive"
               ? "Signed in with a key for Drive only."
-              : access === "full"
-                ? `Signed in${account?.email ? ` as ${account.email}` : ""}.`
-                : problem
-                  ? `Could not ask the server: ${problem}`
-                  : "Sign-in not checked.",
+              : access === "agents"
+                ? only!
+                : access === "full"
+                  ? `Signed in${account?.email ? ` as ${account.email}` : ""}.`
+                  : problem
+                    ? `Could not ask the server: ${problem}`
+                    : "Sign-in not checked.",
         );
         line("");
         for (const group of groups)

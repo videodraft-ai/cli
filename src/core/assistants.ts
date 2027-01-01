@@ -30,6 +30,9 @@ export interface AboutAssistant {
   /** Only for who may `delegate`. `true`: `send` and `start` also work in its person's own
    * chats and workspaces. `false`: there it can only read. */
   personChats?: boolean;
+  /** Only for who may `delegate`. `true`: the other commands of `videodraft` work with the same
+   * key (images, videos, sound, 3D, Drive). `false`: its person hasn't allowed that. */
+  media?: boolean;
   /** The credits that its tasks have used today. Only for who may `delegate`. */
   today?: { credits: number; endsAt: number };
 }

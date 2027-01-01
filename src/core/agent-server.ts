@@ -2,9 +2,9 @@
  * The way to coding agents without the VideoDraft app on this computer, for
  * `videodraft agent`: one address, and a key that a person gave this terminal in the browser (`agent login`).
  *
- * The key stays in one file that only the person can read, apart from the sign-in for images
- * and videos, and by the server that gave it: no other one ever gets it. It never goes into
- * what is printed, also not into an error.
+ * The key stays in one file that only the person can read, apart from `videodraft login`, and
+ * by the server that gave it. Only that one gets it, and VideoDraft's web app for images, videos,
+ * sound and 3D (`media-key.ts`). It never goes into what is printed, also not into an error.
  */
 
 import {
@@ -68,6 +68,8 @@ interface Pending {
 
 interface SignIn {
   key?: string;
+  /** What its person calls this assistant. Missing in sign-ins from before 0.57. */
+  name?: string;
   pending?: Pending;
 }
 
@@ -99,6 +101,17 @@ function save(is: SignIn): void {
 }
 
 export const hasCloudKey = (): boolean => Boolean(signIn().key);
+
+/** For the web app alone (`media-key.ts`). `isOurs`: our own server gave it, not one that
+ * `VIDEODRAFT_AGENT_URL` names. */
+export function cloudKey():
+  | { key: string; name: string | undefined; isOurs: boolean }
+  | undefined {
+  const { key, name } = signIn();
+  return isKey(key)
+    ? { key: key!, name, isOurs: place() === "videodraft" }
+    : undefined;
+}
 
 /** On a Mac with the app, the short one is for the app. */
 export const loginCommand = (): string =>
@@ -410,7 +423,7 @@ export async function loginToCloud({
     const { key, assistant, account } = state;
     if (!isKey(key)) throw new CliError("VideoDraft's server gave no key.");
     try {
-      save({ key });
+      save({ key, name: assistant.name });
     } catch (error) {
       // An assistant that nobody has the key of is no good in the person's list.
       await leave(key).catch(() => {});

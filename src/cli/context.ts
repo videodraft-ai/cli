@@ -143,7 +143,7 @@ export function buildContext(command: Command): CommandContext {
     session,
     // Labels the automatic placeholder after the agent host until the agent
     // gives the session a task-specific name.
-    clientName: process.env.VIDEODRAFT_CLIENT_NAME,
+    clientName: process.env.VIDEODRAFT_CLIENT_NAME ?? auth.assistant,
   });
   return {
     client,

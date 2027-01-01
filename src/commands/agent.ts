@@ -1092,6 +1092,7 @@ function showAbout({
   projects,
   places,
   personChats,
+  media,
   today,
 }: AboutAssistant) {
   const o = makeOutput({});
@@ -1110,6 +1111,14 @@ function showAbout({
         : personChats
           ? "may write in the person's own chats, too"
           : "only reads in the person's own chats",
+    ],
+    [
+      "Media",
+      media === undefined
+        ? undefined
+        : media
+          ? "makes images, videos, sound and 3D itself, too"
+          : "only through agents",
     ],
     ["Credits", today && `${today.credits} used today`],
   ]);

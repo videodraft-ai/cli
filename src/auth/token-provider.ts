@@ -5,6 +5,7 @@
  *   1. explicit token (--token flag)
  *   2. VIDEODRAFT_API_KEY env
  *   3. the profile in the config store (PAT, or OAuth with auto-refresh)
+ *   4. without one, the sign-in of `videodraft agent login --cloud` (core/media-key.ts)
  *
  * OAuth refresh tokens are SINGLE-USE (the server rotates them), and the CLI
  * shares its config store with other consumers (the macOS app's sidecar). So
@@ -22,6 +23,7 @@ import {
   type Profile,
 } from "../core/config.js";
 import { refreshAccessToken } from "./oauth.js";
+import { mediaSignIn } from "../core/media-key.js";
 import type { TokenProvider } from "../core/rpc.js";
 
 const EXPIRY_SKEW_MS = 60_000;
@@ -29,8 +31,10 @@ const EXPIRY_SKEW_MS = 60_000;
 export interface ResolvedAuth {
   tokenProvider: TokenProvider;
   baseUrl: string;
-  source: "flag" | "env" | "profile";
+  source: "flag" | "env" | "profile" | "assistant";
   profileName?: string;
+  /** What a person calls the assistant that this sign-in is for. */
+  assistant?: string;
 }
 
 function isExpiring(profile: Profile): boolean {
@@ -166,9 +170,21 @@ export function resolveAuth(options: {
     };
   }
   const { name, profile } = getProfile(options.profile, env);
+  const baseUrl = options.baseUrl ?? envBase ?? profile?.base_url ?? DEFAULT_BASE_URL;
+  if (!profile && !options.profile) {
+    const its = mediaSignIn(baseUrl, Boolean(options.baseUrl ?? envBase), env);
+    if (its)
+      return {
+        tokenProvider: its.tokenProvider,
+        baseUrl,
+        source: "assistant",
+        profileName: "assistant",
+        assistant: its.name,
+      };
+  }
   return {
     tokenProvider: profileTokenProvider(name, env),
-    baseUrl: options.baseUrl ?? envBase ?? profile?.base_url ?? DEFAULT_BASE_URL,
+    baseUrl,
     source: "profile",
     profileName: name,
   };

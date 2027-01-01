@@ -5,6 +5,20 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.57.0] - 2027-01-02
+
+### Added
+
+- One sign-in for everything: after `videodraft agent login --cloud`, an assistant can also
+  make images, videos, sound and 3D with the usual commands, when its person lets it. No
+  browser is needed on its own computer. `videodraft login` still comes first where both
+  are there. `capabilities` and `agent about` say whether it works. An assistant can't
+  delete projects, saved voices or Cloud session files for good: its person does that.
+
+### Changed
+
+- The guide for assistants says what to make directly and what to give to an agent.
+
 ## [0.56.0] - 2027-01-01
 
 ### Changed
