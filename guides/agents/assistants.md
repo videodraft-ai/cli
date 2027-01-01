@@ -18,7 +18,7 @@ videodraft agent about                                       # what it may do, w
 
 On a Mac with the VideoDraft app, `login` asks the app. `videodraft agent login --cloud` is this sign-in there. With both the app does the work, and `--cloud` on any command picks this one.
 
-The key stays in a file that only this user account can read. Never print, copy or send it. It isn't the sign-in for images and videos: that is `videodraft login`.
+The key stays in a file that only this user account can read. Never print, copy or send it. One sign-in covers agents and media: `videodraft login` isn't needed here.
 
 ## Give work, wait, read
 
@@ -40,6 +40,22 @@ videodraft agent archive <workspace>                         # when the user has
 - **Going on with the user's own work:** `videodraft agent send <chat> "New data"` and `start --workspace <id>` also work in the user's own chats and workspaces, in the projects and places they picked. They see there that the message is from it. The chat keeps its own mode, so one that asks first still asks the user. `stop` ends there only the answer to its own message. When the user has turned this off (`"personChats": false` in `videodraft agent about`), it can only read there. Prefer a chat that is there when they ask to go on with it.
 - `videodraft agent list --mine` shows only its own work, and `--on "Mac mini"` or `--on cloud` only what is there.
 - The rules of `videodraft skills show agents` count here, too: write a complete task, wait for the task, never start it twice.
+
+## Images, videos, sound, 3D and editing
+
+Make single things yourself. The commands work with this sign-in, cost the user's credits, and the file is on this computer right away:
+
+```bash
+videodraft capabilities                                      # what works here
+videodraft generate image "A red kite over a wheat field" --download kite.png
+videodraft find "animate a photo"                            # which command fits
+```
+
+- `videodraft skills show` leads to the guide for each kind. What you make is also in the user's AI Studio, under your name.
+- **Give an agent** what needs editing, many steps or the user's project files and creative apps:
+  `videodraft agent start "Make a 15-second teaser from the clips in media/ and save it as media/teaser.mp4" --project film`
+- When a command says that this sign-in is only for agents (`media_off`), the user hasn't let you make media. Give the work to an agent, and tell them once that they can tick "Make media itself" in VideoDraft, in Settings > Assistants.
+- Commands for media on this computer, such as the editor or local files, need what `capabilities` names.
 
 ## On a Mac
 
@@ -71,7 +87,8 @@ There is no daily limit. When the user names one, keep to it: `videodraft agent 
 
 - Answer questions, approve, change modes or settings, sign in to anything, open a terminal.
 - Write in chats of another assistant, or in the user's own when they turned that off.
-- Archive or delete what the user made.
+- Archive or delete what the user made. That includes their video projects, saved voices and the files of a Cloud session: ask them to do it in VideoDraft. In Drive you can move things to the trash.
+- Use a team's Drive or credits. It works in the user's own account.
 - Work on a Mac where the user turned it off.
 - Delete work that could get lost. `videodraft agent archive` works instead.
 

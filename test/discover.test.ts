@@ -20,7 +20,7 @@ vi.mock("../src/cli/context.js", async () => {
   };
 });
 
-import { AuthError } from "../src/core/errors.js";
+import { AuthError, CliError } from "../src/core/errors.js";
 import { buildProgram } from "../src/program.js";
 
 let printed = "";
@@ -201,6 +201,18 @@ describe("videodraft capabilities", () => {
       drive: true,
       generate: false,
     });
+  });
+
+  it("knows an assistant that may only give tasks", async () => {
+    mocks.callTool.mockRejectedValue(
+      new CliError("Only for agents.", 5, "Tick it.", { reason: "media_off" }),
+    );
+    const result = await run("capabilities");
+    expect(result).toMatchObject({
+      access: "agents",
+      note: "Only for agents. Tick it.",
+    });
+    expect(works(result)).toMatchObject({ generate: false, drive: false });
   });
 
   it("doesn't guess when the server can't be asked", async () => {

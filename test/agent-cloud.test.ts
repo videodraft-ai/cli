@@ -164,7 +164,12 @@ afterEach(async () => {
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
   // Windows can still hold a file for a moment.
-  fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  fs.rmSync(home, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 50,
+  });
   expect(shown).not.toMatch(/vda_[^…]/);
   expect(shown).not.toContain(LINK);
 });
@@ -217,7 +222,7 @@ describe("agent login, without the app", () => {
     expect(shown()).toContain("Allowed by maya@example.com. If you don't know");
     expect(shown()).toContain("`videodraft agent logout`");
     expect(shown()).not.toContain("the-secret");
-    expect(saved()).toEqual({ [address]: { key: KEY } });
+    expect(saved()).toEqual({ [address]: { key: KEY, name: "Grok Bot" } });
     if (!isWindows)
       expect(fs.statSync(file("agent-cloud.json")).mode & 0o777).toBe(0o600);
     expect(fs.readdirSync(path.dirname(file("x")))).toEqual([
@@ -283,7 +288,7 @@ describe("agent login, without the app", () => {
     };
     await run("login");
     expect(methods()).toEqual(["begin", ...Array(4).fill("collect"), "me"]);
-    expect(saved()).toEqual({ [address]: { key: KEY } });
+    expect(saved()).toEqual({ [address]: { key: KEY, name: "Grok Bot" } });
   });
 
   it("takes no key that isn't one", async () => {
@@ -306,7 +311,7 @@ describe("agent login, without the app", () => {
     };
     await run("login");
     expect(methods()).toEqual(["me", "begin", "collect", "me"]);
-    expect(saved()).toEqual({ [address]: { key: KEY } });
+    expect(saved()).toEqual({ [address]: { key: KEY, name: "Grok Bot" } });
   });
 
   it("isn't left with the server when it can't be saved here", async () => {
@@ -331,7 +336,7 @@ describe("agent login, without the app", () => {
     expect(asked).toEqual([]);
     await run("login", "--cloud");
     expect(shown()).toContain("`videodraft agent logout --cloud`");
-    expect(saved()).toEqual({ [address]: { key: KEY } });
+    expect(saved()).toEqual({ [address]: { key: KEY, name: "Grok Bot" } });
   });
 });
 
@@ -425,11 +430,7 @@ describe("the key", () => {
     expect(saved()).toEqual({});
   });
 
-  it("is no sign-in for images and videos, and the other way round", async () => {
-    signIn();
-    const { tokenProvider } = resolveAuth({});
-    await expect(tokenProvider.getAccessToken()).rejects.toThrow();
-    fs.rmSync(file("agent-cloud.json"));
+  it("is not what `videodraft login` gives", async () => {
     vi.stubEnv("VIDEODRAFT_API_KEY", "vd_mcp_media");
     await problem("list");
     expect(asked).toEqual([]);
@@ -747,9 +748,7 @@ describe("the person's Macs", () => {
       ...[undefined, undefined],
     ]);
     const printed = await run("computers");
-    expect(printed).toMatch(
-      /Cloud +asleep +2 +0 +main \(the usual one\)/,
-    );
+    expect(printed).toMatch(/Cloud +asleep +2 +0 +main \(the usual one\)/);
     expect(printed).toMatch(/Mac mini +ready +Mac mini/);
     expect(printed).toMatch(/Laptop +not allowed +Laptop/);
     for (const { note } of computers) if (note) expect(shown()).toContain(note);
@@ -1179,5 +1178,106 @@ describe("files", () => {
     };
     expect(await run("files", "w")).toBe("a\n");
     expect(shown()).toContain("Its computer is asleep");
+  });
+});
+
+describe("images, videos, sound and 3D with the same sign-in", () => {
+  const WEB = "https://app.videodraft.ai";
+  /** What our own server gave, whatever it is called. */
+  const signInToOurs = (is: object = { key: KEY, name: "Grok Bot" }) => {
+    vi.stubEnv("VIDEODRAFT_AGENT_URL", undefined);
+    save("agent-cloud.json", { version: 1, servers: { videodraft: is } });
+  };
+  const isNobody = async (...how: Parameters<typeof resolveAuth>) => {
+    const auth = resolveAuth(...how);
+    expect(auth.source).toBe("profile");
+    await expect(auth.tokenProvider.getAccessToken()).rejects.toThrow();
+  };
+
+  it("works without another one, and its media is under its name", async () => {
+    signInToOurs();
+    const auth = resolveAuth({});
+    expect(auth).toMatchObject({ source: "assistant", baseUrl: WEB });
+    expect(auth.assistant).toBe("Grok Bot");
+    expect(await auth.tokenProvider.getAccessToken()).toBe(KEY);
+    // One from before the name was saved.
+    signInToOurs({ key: KEY });
+    expect(resolveAuth({}).source).toBe("assistant");
+  });
+
+  it("comes after a variable, a flag and `videodraft login`", async () => {
+    signInToOurs();
+    expect(resolveAuth({ token: "vd_mcp_flag" }).source).toBe("flag");
+    await isNobody({ profile: "work" });
+    vi.stubEnv("VIDEODRAFT_API_KEY", "vd_mcp_media");
+    expect(resolveAuth({}).source).toBe("env");
+    vi.stubEnv("VIDEODRAFT_API_KEY", undefined);
+    save("config.json", {
+      ...{ version: 1, current_profile: "default" },
+      profiles: {
+        default: { type: "pat", access_token: "vd_mcp_own", base_url: WEB },
+      },
+    });
+    const { source, tokenProvider } = resolveAuth({});
+    expect(source).toBe("profile");
+    expect(await tokenProvider.getAccessToken()).toBe("vd_mcp_own");
+  });
+
+  it("goes to our web app only, and one of a test server to an address with a name", async () => {
+    signInToOurs();
+    await isNobody({ baseUrl: "https://elsewhere.example" });
+    vi.stubEnv("VIDEODRAFT_BASE_URL", "http://127.0.0.1:1");
+    await isNobody({});
+    vi.stubEnv("VIDEODRAFT_BASE_URL", undefined);
+    vi.stubEnv("VIDEODRAFT_AGENT_URL", address);
+    signIn();
+    await isNobody({});
+    await isNobody({ baseUrl: WEB });
+    const { source } = resolveAuth({ baseUrl: "http://127.0.0.1:1" });
+    expect(source).toBe("assistant");
+  });
+
+  it("isn't for a chat of the app", async () => {
+    signInToOurs();
+    vi.stubEnv("VIDEODRAFT_SESSION_SCOPE", "ade-chat:c");
+    await isNobody({});
+  });
+
+  it("refused, it says why: no media, signed out, or nobody knows", async () => {
+    signIn();
+    const { tokenProvider } = resolveAuth({ baseUrl: "http://127.0.0.1:1" });
+    const refused = () =>
+      tokenProvider.onUnauthorized!(KEY).then(
+        () => expect.unreachable("it should have failed"),
+        (error: CliError) => error,
+      );
+    answers = {
+      me: [
+        [200, { ...ABOUT, media: false }],
+        [200, { ...ABOUT, media: true }],
+        no(401, "signed_out", "Sign in with `videodraft agent login --cloud`."),
+      ],
+    };
+    const off = await refused();
+    expect(off).toMatchObject({ exitCode: 5, data: { reason: "media_off" } });
+    expect(off.hint).toContain("Make media itself");
+    expect(off.hint).toContain("videodraft agent start");
+    expect((await refused()).message).toContain("Try again");
+    expect(saved()).toEqual({ [address]: { key: KEY } });
+    expect((await refused()).exitCode).toBe(3);
+    expect(saved()).toEqual({});
+  });
+
+  it("`agent about` says whether it does", async () => {
+    signIn();
+    for (const [media, said] of [
+      [true, "makes images, videos, sound and 3D itself"],
+      [false, "only through agents"],
+    ] as const) {
+      answers = { me: [[200, { ...ABOUT, media }]] };
+      expect(await run("about")).toContain(said);
+    }
+    answers = { me: [[200, ABOUT]] };
+    expect(await run("about")).not.toContain("Media");
   });
 });
