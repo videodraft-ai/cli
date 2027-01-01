@@ -14,6 +14,7 @@ import type { Command } from "commander";
 import {
   addAgents,
   calledIn,
+  cloudKey,
   hasAgents,
   isCodeOpen,
   logoutOfCloud,
@@ -32,7 +33,7 @@ import {
   WITH_AGENTS_SCOPE,
 } from "../auth/oauth.js";
 import { profileTokenProvider } from "../auth/token-provider.js";
-import { VideoDraftClient } from "../core/rpc.js";
+import { VideoDraftClient, type TokenProvider } from "../core/rpc.js";
 import { buildContext } from "../cli/context.js";
 import { emit, fmt, kv, note, spinner } from "../cli/output.js";
 import { capture } from "../cli/telemetry.js";
@@ -103,18 +104,23 @@ export function hasBrowser(
  * one goes, unless it still works for the same account: then it stays, as it can do more, like a
  * team's Drive.
  */
-async function makeRoomFor(signedIn: SignedIn): Promise<void> {
+async function makeRoomFor(signedIn: SignedIn, baseUrl: string): Promise<void> {
   if (signedIn.state === "waiting" || !signedIn.assistant.media) return;
   const { profile } = getProfile("default");
   let isGood = false;
   if (profile) {
-    const client = new VideoDraftClient({
-      tokenProvider: profileTokenProvider("default"),
-      baseUrl: profile.base_url,
-    });
-    try {
+    const whose = async (tokenProvider: TokenProvider, at: string) => {
+      const client = new VideoDraftClient({ tokenProvider, baseUrl: at });
       const me: any = await client.callTool("whoami");
-      isGood = signedIn.state === "already" || me?.email === signedIn.account;
+      return me?.user_id ?? me?.email;
+    };
+    const { key } = cloudKey()!;
+    try {
+      const [before, now] = await Promise.all([
+        whose(profileTokenProvider("default"), profile.base_url),
+        whose({ getAccessToken: async () => key }, baseUrl),
+      ]);
+      isGood = before === now;
     } catch (error) {
       // An outage says nothing about it.
       isGood = !(error instanceof CliError && error.exitCode === EXIT.AUTH);
@@ -223,7 +229,7 @@ export function registerAuthCommands(program: Command): void {
           isWaiting: opts.wait !== false,
           command: "`videodraft login`",
         });
-        await makeRoomFor(signedIn);
+        await makeRoomFor(signedIn, baseUrl);
         if (signedIn.state !== "waiting")
           capture("cli_login", { method: "code" });
         return;

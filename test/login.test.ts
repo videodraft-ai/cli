@@ -43,6 +43,8 @@ let server: http.Server;
 let asked: Array<{ path: string; key: string | undefined; body: any }>;
 /** By the last word of the path, one after the other. The last one stays. */
 let answers: Record<string, Answer[]>;
+/** Whose the keys are for media. All others are of Maya. */
+let people: Record<string, string | number>;
 let stdout: string[];
 let stderr: string[];
 
@@ -80,6 +82,7 @@ beforeEach(async () => {
   asked = [];
   [stdout, stderr] = [[], []];
   browser.opened = [];
+  people = {};
   // The person says yes.
   browser.visit = async (url) => {
     const back = new URL(url.searchParams.get("redirect_uri")!);
@@ -134,10 +137,12 @@ beforeEach(async () => {
     asked.push({ path: pathname, key: request.headers.authorization, body });
     const mine = answers[name] ?? [[200, {}]];
     let [status, what] = mine.length > 1 ? mine.shift()! : mine[0]!;
-    if (name === "mcp" && !answers.mcp) {
-      const user = { email: "maya@example.com" };
-      const content = [{ type: "text", text: JSON.stringify(user) }];
-      what = { jsonrpc: "2.0", id: body.id, result: { content } };
+    if (name === "mcp") {
+      const key = request.headers.authorization!.replace("Bearer ", "");
+      const email = people[key] ?? "maya@example.com";
+      const content = [{ type: "text", text: JSON.stringify({ email }) }];
+      if (typeof email === "number") status = email;
+      else what = { jsonrpc: "2.0", id: body.id, result: { content } };
     }
     response.writeHead(status, { "content-type": "application/json" });
     response.end(JSON.stringify(what));
@@ -322,22 +327,19 @@ describe("login, without a browser", () => {
     saveProfile();
     await run("login", "--code");
     expect(Object.keys(profiles())).toEqual(["default"]);
-
-    fs.rmSync(file("agent-cloud.json"));
-    answers.collect = [
-      [200, { state: "allowed", key: KEY, assistant: ABOUT, account: "b@c.d" }],
-    ];
-    await run("login", "--code");
-    expect(profiles()).toEqual({});
-
-    // Signed in with a code already, and the login of before is broken.
-    saveProfile();
-    answers.mcp = [[401, { error: "invalid_token" }]];
-    expect(await run("login", "--code")).toMatchObject({ already: true });
-    expect(profiles()).toEqual({});
+    // Broken, or of somebody else. Also when the code was allowed some time ago: otherwise
+    // media would go to one account, and agents to the other.
+    for (const is of [401, "noor@example.com"])
+      for (const isNew of [true, false]) {
+        people = { vd_mcp_old: is };
+        saveProfile();
+        if (isNew) fs.rmSync(file("agent-cloud.json"));
+        const { already } = await run("login", "--code");
+        expect([is, already, profiles()]).toEqual([is, !isNew, {}]);
+      }
     // An outage is no reason.
+    people = { vd_mcp_old: 500 };
     saveProfile();
-    answers.mcp = [[500, {}]];
     await run("login", "--code");
     expect(Object.keys(profiles())).toEqual(["default"]);
   });
@@ -348,11 +350,12 @@ describe("login, without a browser", () => {
       [
         200,
         {
-          ...{ state: "allowed", key: KEY, account: "b@c.d" },
+          ...{ state: "allowed", key: KEY },
           assistant: { ...ABOUT, media: false },
         },
       ],
     ];
+    people = { vd_mcp_old: "noor@example.com" };
     await run("login", "--code");
     expect(Object.keys(profiles())).toEqual(["default"]);
   });
