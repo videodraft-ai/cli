@@ -216,7 +216,7 @@ async function askFromTerminal(
     throw new CliError(
       "This terminal may not use the VideoDraft app yet.",
       EXIT.AUTH,
-      "Run `videodraft agent login`, then say yes in the app.",
+      "Run `videodraft login`. A person says yes in the browser.",
       { reason: "not_allowed" },
     );
   const { status, body } = await knock(
@@ -306,7 +306,7 @@ function door(env: NodeJS.ProcessEnv = process.env): {
     throw new CliError(
       "The VideoDraft app is only there on a Mac.",
       EXIT.ERROR,
-      "Without it, use `videodraft agent login --cloud`.",
+      "Without it, use `videodraft login`.",
       { reason: "outside_app" },
     );
   return { folder, file: path.join(folder, "terminal.sock") };

@@ -30,6 +30,7 @@ import {
   type ToolGroup,
 } from "../catalog/index.js";
 import { AuthError, CliError, EXIT, UsageError } from "../core/errors.js";
+import { getProfile } from "../core/config.js";
 import { hasCloudKey } from "../core/agent-server.js";
 import { MEDIA_OFF } from "../core/media-key.js";
 import { appFolder, canAskApp, isInChat } from "../core/mac-app.js";
@@ -249,7 +250,9 @@ export function localParts(env: NodeJS.ProcessEnv = process.env) {
         ? `${app ? "" : "With the cloud sign-in, without the VideoDraft Mac app. "}Guide: videodraft skills show agents${app ? "" : " assistants"}.`
         : isInChat(env)
           ? "This shell has no key for the VideoDraft Mac app. Use the app's own tools in this chat."
-          : "Run videodraft agent login once: in the VideoDraft Mac app, or in the browser without it. A chat of the app needs no login.",
+          : getProfile(undefined, env).profile
+            ? "The login here is from before it covered agents. Ask the user to run videodraft login once more."
+            : "Run videodraft login once: it covers agents, too. A chat of the app needs no login.",
     },
   };
 }

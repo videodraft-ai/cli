@@ -34,12 +34,13 @@ Requires Node ≥ 20.18.1. (Publishing to npm doesn't put `videodraft` on your P
 ## Authenticate
 
 ```bash
-videodraft login                    # opens your browser (OAuth)
+videodraft login                    # opens your browser: media, Drive and your agents in one
+videodraft login --code             # no browser here: an address and a code for your phone or laptop
 videodraft login --token vd_mcp_…   # personal access token from https://app.videodraft.ai/mcp-keys
 export VIDEODRAFT_API_KEY=vd_mcp_…  # headless / CI — no login command needed
 ```
 
-Credentials are stored in `~/.config/videodraft/config.json` (0600). `videodraft logout` revokes and clears them.
+Credentials are stored in `~/.config/videodraft/` in files that only you can read. `videodraft logout` revokes and clears them. Signed in before 0.58? Run `videodraft login` once more to add your agents. Your browser login keeps working until then.
 
 ## Asset generation first
 

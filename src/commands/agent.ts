@@ -16,10 +16,10 @@
  * cards. In a terminal of the person it acts for them, once they allowed that in the app.
  * It also knows the person's other Macs and says what agents may do there: `--on` takes
  * their names, and their ids begin with `mac:`.
- * Without the app the server does it, for an assistant that a person allowed in the browser
- * (`core/agent-cloud.ts`): in the cloud, and on those of their Macs that they picked.
- * `core/agent-door.ts` picks one of the two.
- * No VideoDraft sign-in of this CLI is needed, and no key is ever printed.
+ * Without the app the server does it, for a terminal or an assistant that a person allowed in the
+ * browser (`core/agent-cloud.ts`): in the cloud, and on those of their Macs that they picked.
+ * `videodraft login` gives that sign-in, too.
+ * `core/agent-door.ts` picks one of the two. No key is ever printed.
  */
 
 import fs from "node:fs";
@@ -40,9 +40,9 @@ import {
 import { openDoor, whichDoor, type Door } from "../core/agent-door.js";
 import {
   hasCloudKey,
-  loginCommand,
   loginToCloud,
   logoutOfCloud,
+  type SignedIn,
 } from "../core/agent-server.js";
 import type { AboutAssistant, AssistantModel } from "../core/assistants.js";
 import { CliError, EXIT, TimeoutError, UsageError } from "../core/errors.js";
@@ -140,7 +140,7 @@ const cloudOnly = ({ via }: Door, what: string) => {
       ? "In a chat of the app, use the app's own tools."
       : hasCloudKey()
         ? "Add --cloud."
-        : "Run `videodraft agent login --cloud` first.",
+        : "Run `videodraft login` first. On a Mac with the app, add --cloud then.",
   );
 };
 
@@ -365,11 +365,11 @@ export function registerAgentCommands(program: Command): void {
   const agent = program
     .command("agent")
     .description(
-      "Give work to coding agents on your Macs or in the cloud, and read what came out. Run `videodraft agent login` once: the VideoDraft app on this Mac does it, or VideoDraft's server without the app. A chat of the app needs no login",
+      "Give work to coding agents on your Macs or in the cloud, and read what came out. `videodraft login` covers it. To let the VideoDraft app on this Mac do it instead, run `videodraft agent login`. A chat of the app needs no login",
     )
     .option(
       "--cloud",
-      "do it without the VideoDraft app, with the sign-in of `agent login --cloud`",
+      "do it without the VideoDraft app on this Mac, with the sign-in of `videodraft login`",
     )
     .addHelpText(
       "after",
@@ -926,7 +926,7 @@ export function registerAgentCommands(program: Command): void {
   agent
     .command("login")
     .description(
-      "Let this terminal give work to agents, once. The VideoDraft app on this Mac asks you. Without the app, or with --cloud, a person says yes in the browser and picks where: in the cloud, on their Macs or both. A chat of the app needs no login",
+      "Let the VideoDraft app on this Mac do the work of this terminal: it asks you once. Without the app, or with --cloud, it is for an assistant: a person says yes in the browser and picks what it may do and where. Your own terminal needs only `videodraft login`, and a chat of the app needs nothing",
     )
     .option("--cloud", "in the browser, also when the app is on this Mac")
     .option(
@@ -944,7 +944,13 @@ export function registerAgentCommands(program: Command): void {
           throw new UsageError("--name and --no-wait go with --cloud.");
         return loginToApp(out);
       }
-      return loginWithBrowser(out, { name: opts.name, isWaiting: opts.wait });
+      await loginWithCode(out, {
+        name: opts.name,
+        isWaiting: opts.wait,
+        command: isAppHere()
+          ? "`videodraft agent login --cloud`"
+          : "`videodraft agent login`",
+      });
     });
 
   agent
@@ -955,12 +961,11 @@ export function registerAgentCommands(program: Command): void {
       const door = whichDoor(flags.cloud === true);
       sayWhich(out, door);
       if (door.via === "cloud") {
-        const how = await logoutOfCloud();
+        const how = await logoutOfCloud("`videodraft agent logout`");
         const words = {
           none: "Nobody was signed in.",
           done: "Done. The key is deleted and works nowhere any more. What it started goes on.",
-          only_here:
-            "The key is deleted here, but VideoDraft's server couldn't be reached. Until its person removes the assistant in VideoDraft, in Settings, the key would still work.",
+          only_here: ONLY_HERE,
         };
         emit(out, { allowed: false, server_told: how !== "only_here" }, (o) =>
           note(o, words[how]),
@@ -979,6 +984,10 @@ export function registerAgentCommands(program: Command): void {
       );
     });
 }
+
+/** After signing out while the server couldn't be told. */
+export const ONLY_HERE =
+  "The key is deleted here, but VideoDraft's server couldn't be reached. Until its person removes the assistant in VideoDraft, in Settings, the key would still work.";
 
 const CHANGES: Record<string, Record<string, string>> = {
   wake: { going: "turning on", done: "on" },
@@ -1146,10 +1155,7 @@ async function loginToApp(out: OutputContext): Promise<void> {
     });
   } catch (error) {
     if (error instanceof NoAnswer)
-      error.hint = [
-        error.hint,
-        "Without the app: `videodraft agent login --cloud`.",
-      ]
+      error.hint = [error.hint, "Without the app: `videodraft login`."]
         .filter(Boolean)
         .join(" ");
     throw error;
@@ -1158,10 +1164,11 @@ async function loginToApp(out: OutputContext): Promise<void> {
   }
 }
 
-async function loginWithBrowser(
+/** With an address and a code, which a person allows on any device. */
+export async function loginWithCode(
   out: OutputContext,
-  how: { name?: string; isWaiting: boolean },
-): Promise<void> {
+  how: { name?: string; isWaiting: boolean; command: string },
+): Promise<SignedIn> {
   let turning: Spinner | undefined;
   /** Also with --json: the person needs it, and that is on stdout only at the end. */
   const ask = ({ code, url }: { code: string; url: string }) =>
@@ -1191,11 +1198,11 @@ async function loginWithBrowser(
           ask(signedIn);
           note(
             o,
-            `Then run ${loginCommand()} again. The code is good for 10 minutes.`,
+            `Then run ${how.command} again. The code is good for 10 minutes.`,
           );
         },
       );
-      return;
+      return signedIn;
     }
     const { state, assistant } = signedIn;
     const account = state === "allowed" ? signedIn.account : undefined;
@@ -1213,11 +1220,12 @@ async function loginWithBrowser(
           o,
           state === "already"
             ? "This terminal is signed in already."
-            : `Allowed by ${account ?? "a VideoDraft account without an email"}. If you don't know this account, run ${loginCommand().replace("login", "logout")}.`,
+            : `Allowed by ${account ?? "a VideoDraft account without an email"}. If you don't know this account, run ${how.command.replace("login", "logout")}.`,
         );
         if (canAskApp()) sayWhich(o, { via: "app", isOneOfTwo: true });
       },
     );
+    return signedIn;
   } finally {
     turning?.stop();
   }

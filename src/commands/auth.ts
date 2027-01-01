@@ -1,15 +1,27 @@
 /**
  * `videodraft login | logout | whoami`
  *
- * login default: browser OAuth (loopback). Headless paths:
- *   videodraft login --token vd_mcp_...     (PAT from /mcp-keys)
- *   videodraft login --with-token < file    (PAT on stdin)
+ * login default: browser OAuth (loopback). One yes there covers the person's agents, too, and
+ * saves the key of `videodraft agent` besides (`addAgents`). Without a browser here:
+ *   videodraft login --code                 (an address and a code, for any other device)
+ *   videodraft login --token vd_mcp_...     (PAT from /mcp-keys, without agents)
+ *   videodraft login --with-token < file    (PAT on stdin, without agents)
  *   VIDEODRAFT_API_KEY=vd_mcp_...           (no login at all)
  */
 
 import { spawn } from "node:child_process";
 import type { Command } from "commander";
-import { CliError, EXIT } from "../core/errors.js";
+import {
+  addAgents,
+  calledIn,
+  cloudKey,
+  hasAgents,
+  isCodeOpen,
+  logoutOfCloud,
+  type SignedIn,
+} from "../core/agent-server.js";
+import { CliError, EXIT, UsageError } from "../core/errors.js";
+import { canAskApp, isInChat } from "../core/mac-app.js";
 import { DEFAULT_BASE_URL, getProfile, updateConfig } from "../core/config.js";
 import {
   authorizeViaLoopback,
@@ -18,11 +30,14 @@ import {
   registerCliClient,
   revokeToken,
   STATIC_CLI_CLIENT_ID,
+  WITH_AGENTS_SCOPE,
 } from "../auth/oauth.js";
-import { VideoDraftClient } from "../core/rpc.js";
+import { profileTokenProvider } from "../auth/token-provider.js";
+import { VideoDraftClient, type TokenProvider } from "../core/rpc.js";
 import { buildContext } from "../cli/context.js";
 import { emit, fmt, kv, note, spinner } from "../cli/output.js";
 import { capture } from "../cli/telemetry.js";
+import { loginWithCode, ONLY_HERE } from "./agent.js";
 
 function openBrowser(url: string): void {
   const cmd =
@@ -70,11 +85,58 @@ function saveProfile(
   });
 }
 
+/** Whether a browser that opens here is in front of the person. */
+export function hasBrowser(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  // Editors that work on another computer open it on the person's own, and forward the port.
+  if (env.BROWSER) return true;
+  if (env.SSH_CONNECTION || env.SSH_TTY) return false;
+  return (
+    platform !== "linux" ||
+    Boolean(env.DISPLAY || env.WAYLAND_DISPLAY || env.WSL_DISTRO_NAME)
+  );
+}
+
+/**
+ * The key from a code does media, too, but a saved login comes first in every command. So that
+ * one goes, unless it still works for the same account: then it stays, as it can do more, like a
+ * team's Drive.
+ */
+async function makeRoomFor(signedIn: SignedIn, baseUrl: string): Promise<void> {
+  if (signedIn.state === "waiting" || !signedIn.assistant.media) return;
+  const { profile } = getProfile("default");
+  let isGood = false;
+  if (profile) {
+    const whose = async (tokenProvider: TokenProvider, at: string) => {
+      const client = new VideoDraftClient({ tokenProvider, baseUrl: at });
+      const me: any = await client.callTool("whoami");
+      return me?.user_id ?? me?.email;
+    };
+    const { key } = cloudKey()!;
+    try {
+      const [before, now] = await Promise.all([
+        whose(profileTokenProvider("default"), profile.base_url),
+        whose({ getAccessToken: async () => key }, baseUrl),
+      ]);
+      isGood = before === now;
+    } catch (error) {
+      // An outage says nothing about it.
+      isGood = !(error instanceof CliError && error.exitCode === EXIT.AUTH);
+    }
+  }
+  updateConfig((config) => {
+    config.active_profile = "default";
+    if (!isGood) delete config.profiles.default;
+  });
+}
+
 export function registerAuthCommands(program: Command): void {
   program
     .command("login")
     .description(
-      "Authenticate with VideoDraft (browser login; --token for a PAT)",
+      "Sign in with VideoDraft, once: media, Drive and your agents. Opens the browser. Where there is none, it prints an address and a code that you allow on any other device",
     )
     .option(
       "--token <vd_mcp_token>",
@@ -82,11 +144,23 @@ export function registerAuthCommands(program: Command): void {
     )
     .option("--with-token", "read a personal access token from stdin")
     .option("--no-browser", "print the login URL instead of opening a browser")
+    .option(
+      "--code",
+      "print an address and a code, to allow it on another device",
+    )
+    .option(
+      "--no-wait",
+      "the same, and end right away. Run login again to go on",
+    )
+    .option("--name <name>", "what this terminal is called in your settings")
     .action(async function (this: Command) {
       const opts = this.opts<{
         token?: string;
         withToken?: boolean;
         browser?: boolean;
+        code?: boolean;
+        wait?: boolean;
+        name?: string;
       }>();
       const globals = this.optsWithGlobals<{
         baseUrl?: string;
@@ -134,6 +208,33 @@ export function registerAuthCommands(program: Command): void {
         return;
       }
 
+      // ── An address and a code ─────────────────────────────────────────────
+      // A chat of the app has its own way to agents, and a named profile is for media only.
+      const withAgents =
+        globals.profile === undefined && !isInChat() && hasAgents(baseUrl);
+      // Said before anybody is asked.
+      if (withAgents) calledIn(opts.name);
+      const wantsCode = opts.code || opts.wait === false;
+      if (wantsCode && !withAgents)
+        throw new UsageError(
+          "--code and --no-wait don't go with --profile or --base-url, and not with a chat of the VideoDraft app.",
+        );
+      if (
+        withAgents &&
+        (wantsCode ||
+          (opts.browser !== false && (isCodeOpen() || !hasBrowser())))
+      ) {
+        const signedIn = await loginWithCode(ctxOut, {
+          name: opts.name,
+          isWaiting: opts.wait !== false,
+          command: "`videodraft login`",
+        });
+        await makeRoomFor(signedIn, baseUrl);
+        if (signedIn.state !== "waiting")
+          capture("cli_login", { method: "code" });
+        return;
+      }
+
       // ── Browser OAuth (loopback) ──────────────────────────────────────────
       const existing = getProfile(profileName).profile;
       let clientId =
@@ -163,6 +264,7 @@ export function registerAuthCommands(program: Command): void {
         const { code, redirectUri, verifier } = await authorizeViaLoopback({
           baseUrl,
           clientId,
+          ...(withAgents ? { scope: WITH_AGENTS_SCOPE } : {}),
           onAuthorizeUrl: (url) => {
             if (opts.browser !== false) openBrowser(url);
             note(
@@ -189,6 +291,19 @@ export function registerAuthCommands(program: Command): void {
           ).toISOString(),
           client_id: clientId,
         });
+        // The login is good without them, so nothing here ends it.
+        let agentsError: CliError | undefined;
+        if (withAgents) {
+          spin.update("Adding your agents…");
+          await addAgents(baseUrl, tokens.access_token, opts.name).catch(
+            (error) => {
+              agentsError =
+                error instanceof CliError
+                  ? error
+                  : new CliError("This terminal's key couldn't be saved.");
+            },
+          );
+        }
         spin.stop();
 
         const client = new VideoDraftClient({
@@ -197,11 +312,26 @@ export function registerAuthCommands(program: Command): void {
         });
         const me: any = await client.callTool("whoami").catch(() => null);
         capture("cli_login", { method: "oauth" });
-        emit(ctxOut, { ok: true, method: "oauth", user: me }, (o) => {
+        const said = {
+          ...{ ok: true, method: "oauth", user: me },
+          ...(withAgents ? { agents: !agentsError } : {}),
+          ...(agentsError ? { agents_error: agentsError.message } : {}),
+        };
+        emit(ctxOut, said, (o) => {
           note(
             o,
             fmt.green(o, `Logged in as ${me?.email ?? "user"} (${baseUrl})`),
           );
+          if (agentsError)
+            note(
+              o,
+              fmt.yellow(
+                o,
+                `Your agents aren't in it yet: ${agentsError.message} Run \`videodraft login\` again to add them. Everything else works.`,
+              ),
+            );
+          else if (withAgents)
+            note(o, "It covers media, Drive and your agents.");
           note(
             o,
             fmt.dim(
@@ -220,7 +350,7 @@ export function registerAuthCommands(program: Command): void {
   program
     .command("logout")
     .description(
-      "Revoke the current OAuth grant (best-effort) and clear stored credentials",
+      "Sign out, also of your agents, and delete what was saved here",
     )
     .action(async function (this: Command) {
       const globals = this.optsWithGlobals<{
@@ -232,13 +362,17 @@ export function registerAuthCommands(program: Command): void {
       // profile (config.active_profile), not the literal "default" — otherwise
       // `logout` could leave the in-use credentials untouched.
       const { name: profileName, profile } = getProfile(globals.profile);
-      if (!profile) {
+      const agents =
+        globals.profile === undefined && !isInChat()
+          ? await logoutOfCloud("`videodraft logout`")
+          : "none";
+      if (!profile && agents === "none") {
         emit(ctxOut, { ok: true, message: "No stored credentials." }, (o) =>
           note(o, "No stored credentials."),
         );
         return;
       }
-      if (profile.auth_kind === "oauth") {
+      if (profile?.auth_kind === "oauth") {
         await revokeToken(profile.base_url, profile.access_token);
         if (profile.refresh_token)
           await revokeToken(profile.base_url, profile.refresh_token);
@@ -247,9 +381,22 @@ export function registerAuthCommands(program: Command): void {
         delete config.profiles[profileName];
       });
       capture("cli_logout");
-      emit(ctxOut, { ok: true }, (o) => {
+      const said = {
+        ok: true,
+        ...(agents === "none" ? {} : { server_told: agents === "done" }),
+      };
+      emit(ctxOut, said, (o) => {
         note(o, fmt.green(o, "Logged out."));
-        if (profile.auth_kind === "pat") {
+        if (agents === "only_here") note(o, fmt.yellow(o, ONLY_HERE));
+        if (!isInChat() && canAskApp())
+          note(
+            o,
+            fmt.dim(
+              o,
+              "The VideoDraft app on this Mac still takes work from your terminals. `videodraft agent logout` ends that.",
+            ),
+          );
+        if (profile?.auth_kind === "pat") {
           note(
             o,
             fmt.dim(

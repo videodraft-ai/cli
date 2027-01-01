@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import crypto from "node:crypto";
-import { authorizeViaLoopback, buildAuthorizeUrl, createPkcePair } from "../src/auth/oauth.js";
+import {
+  authorizeViaLoopback,
+  buildAuthorizeUrl,
+  createPkcePair,
+  WITH_AGENTS_SCOPE,
+} from "../src/auth/oauth.js";
 
 describe("PKCE", () => {
   it("produces an S256 challenge of the verifier", () => {
@@ -30,6 +35,15 @@ describe("buildAuthorizeUrl", () => {
     expect(url.searchParams.get("code_challenge")).toBe("ch");
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("resource")).toBe("https://app.test/api/mcp");
+  });
+
+  it("asks for the agents, too, when it should", () => {
+    const url = buildAuthorizeUrl({
+      ...{ baseUrl: "https://app.test", clientId: "c", state: "s" },
+      ...{ redirectUri: "http://127.0.0.1:1/callback", codeChallenge: "ch" },
+      scope: WITH_AGENTS_SCOPE,
+    });
+    expect(new URL(url).searchParams.get("scope")).toBe("mcp agents");
   });
 });
 

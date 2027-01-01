@@ -1,11 +1,16 @@
 /**
  * The way to coding agents without the VideoDraft app on this computer, for
- * `videodraft agent`: one address, and a key that a person gave this terminal in the browser (`agent login`).
+ * `videodraft agent`: one address, and a key that a person gave this terminal in the browser. It
+ * comes with `videodraft login` (`addAgents`), or with a code that the person allows on any device
+ * (`loginToCloud`), for a computer without a browser and for an assistant.
  *
- * The key stays in one file that only the person can read, apart from `videodraft login`, and
- * by the server that gave it. Only that one gets it, and VideoDraft's web app for images, videos,
- * sound and 3D (`media-key.ts`). It never goes into what is printed, also not into an error.
+ * The key stays in one file that only the person can read, by the server that gave it. Only that
+ * one gets it, and VideoDraft's web app for images, videos, sound and 3D (`media-key.ts`). It
+ * never goes into what is printed, also not into an error.
  */
+
+import { randomUUID } from "node:crypto";
+import os from "node:os";
 
 import {
   ASSISTANT_KEY,
@@ -15,9 +20,10 @@ import {
   type AssistantMethods,
   type AssistantSignIn,
 } from "./assistants.js";
+import { DEFAULT_BASE_URL } from "./config.js";
 import { CliError, EXIT, UsageError } from "./errors.js";
 import { keyFile, readKeyFile, writeKeyFile } from "./key-file.js";
-import { isAppHere, NoAnswer, notInChat } from "./mac-app.js";
+import { NoAnswer, notInChat } from "./mac-app.js";
 import { neverReachedServer } from "./poll.js";
 import { sleep } from "./sleep.js";
 import { VERSION } from "../version.js";
@@ -113,9 +119,14 @@ export function cloudKey():
     : undefined;
 }
 
-/** On a Mac with the app, the short one is for the app. */
-export const loginCommand = (): string =>
-  isAppHere() ? "`videodraft agent login --cloud`" : "`videodraft agent login`";
+/** Whether this web app and the agents' server belong together: both ours, or both named. */
+export const hasAgents = (baseUrl: string): boolean =>
+  (place() === "videodraft") ===
+  (baseUrl.replace(/\/+$/, "") === DEFAULT_BASE_URL);
+
+/** Somebody was asked with a code, and it is still good. */
+export const isCodeOpen = (): boolean =>
+  (signIn().pending?.endsAt ?? 0) > Date.now();
 
 /** One that fits into a header, too. */
 const isKey = (key: unknown): boolean =>
@@ -148,13 +159,16 @@ interface Said {
   body: any;
 }
 
+const addressOf = (method: string) =>
+  `${serverAddress()}/v1/assistant/${method}`;
+
 async function knock(
-  method: string,
+  address: string,
   what: unknown,
   key: string | undefined,
   withinMs: number,
 ): Promise<Said> {
-  const response = await fetch(`${serverAddress()}/v1/assistant/${method}`, {
+  const response = await fetch(address, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -234,7 +248,7 @@ function refusal({ status, body, retryAfter }: Said): CliError {
       : `VideoDraft's server refused this (HTTP ${status}).`;
   const hint =
     code === "signed_out"
-      ? `Run ${loginCommand()} to sign in again.`
+      ? "Run `videodraft login` to sign in again."
       : status === 429 && retryAfter
         ? `Try again in ${inWords(retryAfter)}.`
         : undefined;
@@ -253,7 +267,7 @@ export const isOpenEnded = (error: Error): boolean => openEnded.has(error);
  * repeated: what starts something carries an id of its own (`requestId`).
  */
 async function ask(
-  method: string,
+  address: string,
   what: unknown,
   key: string | undefined,
   {
@@ -271,7 +285,7 @@ async function ask(
     let said: Said | undefined;
     let isOffline = false;
     try {
-      said = await knock(method, what, key, withinMs);
+      said = await knock(address, what, key, withinMs);
     } catch (error) {
       // Only its kind counts: some of these errors have the key in their words.
       isOffline = neverReachedServer(error);
@@ -340,10 +354,10 @@ export async function call<M extends AssistantMethod>(
     throw new CliError(
       "This terminal may not use VideoDraft's agents yet.",
       EXIT.AUTH,
-      `Run ${loginCommand()}. A person says yes in the browser.`,
+      "Run `videodraft login`. A person says yes in the browser.",
       { reason: "not_allowed" },
     );
-  return ask(method, what, key, patience);
+  return ask(addressOf(method), what, key, patience);
 }
 
 /* ---- signing in ---------------------------------------------------------------------- */
@@ -352,7 +366,8 @@ const knockToSignIn = <M extends keyof AssistantSignIn>(
   method: M,
   what: AssistantSignIn[M]["in"],
   patience: Patience = {},
-): Promise<AssistantSignIn[M]["out"]> => ask(method, what, undefined, patience);
+): Promise<AssistantSignIn[M]["out"]> =>
+  ask(addressOf(method), what, undefined, patience);
 
 export type SignedIn =
   | { state: "already"; assistant: AboutAssistant }
@@ -366,6 +381,69 @@ export interface LoginOptions {
   isWaiting: boolean;
   /** The address to open and the code to compare. */
   onAsk: (how: { code: string; url: string }) => void;
+  /** What to run again. */
+  command: string;
+}
+
+/** What a person sees when nobody said a name: several computers of theirs may be signed in. */
+export function calledIn(name: string | undefined): string {
+  if (name === undefined) {
+    const host = os.hostname().replace(/\.(local|lan|home)$/i, "");
+    return `${process.env.VIDEODRAFT_CLIENT_NAME?.trim() || "Terminal"} on ${host}`
+      .slice(0, LONGEST_ASSISTANT_NAME)
+      .trim();
+  }
+  const called = name.trim();
+  if (!called || called.length > LONGEST_ASSISTANT_NAME)
+    throw new UsageError(
+      `--name takes 1 to ${LONGEST_ASSISTANT_NAME} letters.`,
+    );
+  return called;
+}
+
+/** Saves what the server gave, and makes it the only one of its sign-in. */
+async function keep(key: unknown, { name }: AboutAssistant): Promise<void> {
+  if (typeof key !== "string" || !isKey(key))
+    throw new CliError("VideoDraft's server gave no key.");
+  try {
+    save({ key, name });
+  } catch (error) {
+    // An assistant that nobody has the key of is no good in the person's list.
+    await leave(key).catch(() => {});
+    throw error;
+  }
+  // From its first use on, the sign-in gives no other key.
+  await call("me", {}).catch(() => {});
+}
+
+/**
+ * The second half of `videodraft login`. The person has just said yes in the browser, and the page
+ * named their agents, too. With the token of that login this terminal gets its key for them.
+ */
+export async function addAgents(
+  baseUrl: string,
+  token: string,
+  name?: string,
+): Promise<AboutAssistant> {
+  const { key: had } = signIn();
+  const { key, assistant } = await ask(
+    `${baseUrl}/api/agent/terminal`,
+    {
+      name: calledIn(name),
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      // The same one for every try, so a lost answer makes no second one.
+      requestId: randomUUID(),
+      ...(isKey(had) ? { had } : {}),
+    },
+    token,
+    { withinMs: 30_000 },
+  );
+  // The one that is here does all of it already.
+  if (key === null) return assistant;
+  await keep(key, assistant);
+  // It was for less, or for somebody else.
+  if (had && had !== key) await leave(had).catch(() => {});
+  return assistant;
 }
 
 /**
@@ -376,17 +454,10 @@ export async function loginToCloud({
   name,
   isWaiting,
   onAsk,
+  command,
 }: LoginOptions): Promise<SignedIn> {
-  notInChat("`videodraft agent login`");
-  const called = (
-    name ??
-    process.env.VIDEODRAFT_CLIENT_NAME ??
-    "Terminal"
-  ).trim();
-  if (!called || called.length > LONGEST_ASSISTANT_NAME)
-    throw new UsageError(
-      `--name takes 1 to ${LONGEST_ASSISTANT_NAME} letters.`,
-    );
+  notInChat(command);
+  const called = calledIn(name);
   if (hasCloudKey())
     try {
       return { state: "already", assistant: await call("me", {}) };
@@ -421,16 +492,7 @@ export async function loginToCloud({
   }
   if (state?.state === "allowed") {
     const { key, assistant, account } = state;
-    if (!isKey(key)) throw new CliError("VideoDraft's server gave no key.");
-    try {
-      save({ key, name: assistant.name });
-    } catch (error) {
-      // An assistant that nobody has the key of is no good in the person's list.
-      await leave(key).catch(() => {});
-      throw error;
-    }
-    // From its first use on, the sign-in gives no other key.
-    await call("me", {}).catch(() => {});
+    await keep(key, assistant);
     return { state: "allowed", assistant, account };
   }
   save({});
@@ -439,7 +501,7 @@ export async function loginToCloud({
       ? "The person said no."
       : "Nobody said yes in 10 minutes.",
     EXIT.ERROR,
-    `Run ${loginCommand()} to ask again.`,
+    `Run ${command} to ask again.`,
     { reason: state?.state === "refused" ? "refused" : "ended" },
   );
 }
@@ -447,11 +509,13 @@ export async function loginToCloud({
 const collect = ({ secret }: Pending, patience?: Patience) =>
   knockToSignIn("collect", { secret }, patience);
 
-const leave = (key: string) => ask("leave", {}, key, LEAVING);
+const leave = (key: string) => ask(addressOf("leave"), {}, key, LEAVING);
 
 /** Deletes the key here in any case, then tells the server. Says whether it heard of it. */
-export async function logoutOfCloud(): Promise<"none" | "done" | "only_here"> {
-  notInChat("`videodraft agent logout`");
+export async function logoutOfCloud(
+  command: string,
+): Promise<"none" | "done" | "only_here"> {
+  notInChat(command);
   const { key } = signIn();
   save({});
   if (!key) return "none";

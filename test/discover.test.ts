@@ -223,7 +223,7 @@ describe("videodraft capabilities", () => {
     expect(works(result).generate).toBe(null);
   });
 
-  it("says that agents need the app, whoever is signed in", async () => {
+  it("says what agents need", async () => {
     mocks.callTool.mockRejectedValue(new AuthError("Not authenticated"));
     vi.stubEnv("VIDEODRAFT_BRIDGE_URL", "");
     vi.stubEnv("VIDEODRAFT_BRIDGE_SECRET", "");
@@ -234,8 +234,21 @@ describe("videodraft capabilities", () => {
       result.groups.find((group: any) => group.id === "agents");
     expect(agents(await run("capabilities"))).toMatchObject({
       works: false,
-      note: expect.stringContaining("videodraft agent login"),
+      note: expect.stringContaining("Run videodraft login once:"),
     });
+    // Signed in by a version whose login was for media only.
+    const config = fs.mkdtempSync(path.join(os.tmpdir(), "vda-"));
+    vi.stubEnv("VIDEODRAFT_CONFIG_DIR", config);
+    fs.writeFileSync(
+      path.join(config, "config.json"),
+      JSON.stringify({ active_profile: "default", profiles: { default: {} } }),
+    );
+    printed = "";
+    expect(agents(await run("capabilities"))).toMatchObject({
+      works: false,
+      note: expect.stringContaining("videodraft login once more"),
+    });
+    fs.rmSync(config, { recursive: true, force: true });
     // A chat that got no key: the person's own is not for it.
     printed = "";
     vi.stubEnv("VIDEODRAFT_SESSION_SCOPE", "ade-chat:c");

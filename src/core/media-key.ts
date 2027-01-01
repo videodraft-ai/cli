@@ -1,8 +1,8 @@
 /**
- * Images, videos, sound and 3D with the sign-in of `videodraft agent login --cloud`. A person
- * says yes once in the browser, on any device, and it covers both: agents, and the commands that
- * make something. That is the way for an assistant with a computer of its own, where `videodraft
- * login` has no browser to end in.
+ * Images, videos, sound and 3D with the key for agents. A person who was asked with a code says
+ * yes once, on any device, and it covers both: agents, and the commands that make something. That
+ * is the way for an assistant, and for every computer without a browser that `videodraft login`
+ * could end in.
  */
 
 import { call, cloudKey } from "./agent-server.js";

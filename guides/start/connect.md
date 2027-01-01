@@ -4,8 +4,8 @@
 
 Best when there is a shell. Run `videodraft` if it is on PATH. Otherwise `npx -y videodraft@latest` runs it without an install (Node 20 or newer; `-y` skips the npx question, the package is fetched once and kept). For heavy use: `npm install -g videodraft`. No Node and no shell: use the MCP connector. If neither works, tell the user how to install it: https://videodraft.ai/cli.
 
-- **A person is there:** on exit code 3, ask them to run `videodraft login` in their terminal. It opens the browser for a one-click VideoDraft sign-in (OAuth), with no key to copy. Wait until they say it worked, then run the command again.
-- **You are an assistant on a computer of your own**, where nobody sits at a browser: `videodraft agent login --cloud --name "<your name>" --no-wait` prints an address and a code. The user allows it on any device, then run `videodraft agent login --cloud`. It covers media and agents: `videodraft skills show agents assistants`.
+- **A person is there:** on exit code 3, ask them to run `videodraft login` in their terminal. It opens the browser for a one-click VideoDraft sign-in (OAuth), with no key to copy. This one sign-in covers media, Drive and agents, for every terminal and coding agent of theirs on this computer. Wait until they say it worked, then run the command again.
+- **Nobody sits at a browser here**, like on a server, over SSH or when you are an assistant on a computer of your own: `videodraft login --name "<your name>" --no-wait` prints an address and a code. The user allows it on any device, then run `videodraft login` again. It covers media and agents: `videodraft skills show agents assistants`.
 - **CI:** set `VIDEODRAFT_API_KEY=vd_mcp_...`, a key the user makes at https://app.videodraft.ai/mcp-keys.
 - **Never** ask the user to paste a `vd_mcp_...` key into the chat. Browser sign-in or the variable keeps it out of the transcript.
 - Read `--json`, don't scrape text. Exit codes: 0 ok, 1 error, 2 wrong use, 3 not signed in, 4 not enough credits (tell the user, don't retry).

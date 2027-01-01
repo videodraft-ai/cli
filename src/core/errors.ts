@@ -55,7 +55,7 @@ export class AuthError extends CliError {
     super(
       message,
       EXIT.AUTH,
-      "Run `videodraft login` (or set VIDEODRAFT_API_KEY to a vd_mcp_... token from /mcp-keys). Without a browser here: `videodraft agent login --cloud --no-wait`.",
+      "Run `videodraft login` (or set VIDEODRAFT_API_KEY to a vd_mcp_... token from /mcp-keys). Without a browser here: `videodraft login --no-wait`.",
     );
     this.name = "AuthError";
   }
