@@ -1086,7 +1086,14 @@ function placesOf(places: string[]): string {
   ].join(", ");
 }
 
-function showAbout({ name, may, projects, places, today }: AboutAssistant) {
+function showAbout({
+  name,
+  may,
+  projects,
+  places,
+  personChats,
+  today,
+}: AboutAssistant) {
   const o = makeOutput({});
   kv(o, [
     ["Name", name],
@@ -1096,6 +1103,14 @@ function showAbout({ name, may, projects, places, today }: AboutAssistant) {
       projects === "all" ? "all" : projects.map((one) => one.name).join(", "),
     ],
     ["Places", placesOf(places)],
+    [
+      "Own chats",
+      personChats === undefined
+        ? undefined
+        : personChats
+          ? "may write in the person's own chats, too"
+          : "only reads in the person's own chats",
+    ],
     ["Credits", today && `${today.credits} used today`],
   ]);
 }

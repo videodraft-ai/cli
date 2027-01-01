@@ -708,7 +708,7 @@ describe("the person's Macs", () => {
       ...{ id, name, on: name, state },
     });
     const main = {
-      ...{ id: "main", name: "Main computer", on: "main", state: "asleep" },
+      ...{ id: "main", name: "Cloud", on: "main", state: "asleep" },
       ...{ workspaces: 2, working: 0, usual: true },
     };
     answers = {
@@ -747,7 +747,7 @@ describe("the person's Macs", () => {
     ]);
     const printed = await run("computers");
     expect(printed).toMatch(
-      /Main computer +asleep +2 +0 +main \(the usual one\)/,
+      /Cloud +asleep +2 +0 +main \(the usual one\)/,
     );
     expect(printed).toMatch(/Mac mini +ready +Mac mini/);
     expect(printed).toMatch(/Laptop +not allowed +Laptop/);

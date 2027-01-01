@@ -28,7 +28,7 @@ If VideoDraft MCP tools such as `generate_image` are there, call them directly. 
 ## Who pays: VideoDraft credits or the user's own key
 
 Generation billing is selected in VideoDraft Settings → API Keys on the web, or
-Settings → Media providers in VideoDraft ADE. Where enabled,
+Settings → Creative tools in VideoDraft ADE (Media providers before 0.30). Where enabled,
 **VideoDraft routing** chooses an equivalent provider internally without changing
 the quoted customer credit price. A selected personal key is exclusive: never
 switch to VideoDraft credits or another key after an unsupported-model or

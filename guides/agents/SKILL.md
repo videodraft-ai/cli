@@ -46,12 +46,14 @@ A cloud computer and VD Code cost credits. An agent on a Mac with the user's own
 
 ```bash
 videodraft agent computers                                   # this Mac, other Macs and the cloud: what is on, what is working
-videodraft agent start "Fix the failing test in the parser" --on cloud
+videodraft agent start "Fix the failing test in the parser"
 videodraft agent wait <task>                                 # until it ends or needs the user, then its answer
+videodraft agent start "Cut the trailer" --on cloud          # only when the user asked for the cloud
 videodraft agent files <workspace> --get report.md           # one file from a cloud workspace
 ```
 
 - `--on` says where the new workspace runs: `here` (the default), `cloud`, or the name of another Mac, such as `--on "Mac mini"`. It also takes the name of a cloud computer, and `own` for a new cloud computer that nothing else is on. `--project`, `--base` and `--name` belong to it too.
+- **Stay `here` unless the user says otherwise.** Use the cloud, a cloud computer or another Mac only when the user asks for it, or when a rule of theirs (their or the project's instructions) says so. A long or heavy task is no reason by itself: say in one sentence that it could run in the cloud, and go on here.
 - `--project` takes a name or an id. For another Mac it can be a project there, or one here with the same repository.
 - `--workspace <id>` starts a new chat in a workspace that is there already. `--workspace this` is the one you are in.
 - The new chat takes this chat's model, effort and mode. Set `--model`, `--effort` or `--permission auto|ask|plan` only when the user or the task needs it.

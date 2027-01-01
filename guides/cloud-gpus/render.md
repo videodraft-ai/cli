@@ -2,7 +2,7 @@
 
 Cloud render renders the user's own `.blend` scene on cloud GPUs (NVIDIA RTX PRO 6000). Every job gets its own machine, so several jobs render at the same time; a machine starts on demand, takes the user's next job of its size when one is waiting, and switches itself off 1 minute after its last job. Waiting for a GPU is never billed. It generates nothing. Build or change the scene in Blender itself (in VideoDraft ADE, the `blender` app guide covers that); Cloud render only renders a saved file.
 
-To build or change scenes with scripts, make look-dev stills, or run many short Blender jobs, use a Cloud session instead: a GPU machine a project keeps while it works. See `videodraft skills show cloud-gpus sessions`.
+Use it only when the user asks for a cloud render, or a rule of theirs does. To build or change scenes there with scripts, make look-dev stills, or run many short Blender jobs, use a Cloud session instead: a GPU machine a project keeps while it works. See `videodraft skills show cloud-gpus sessions`.
 
 ## Commands
 

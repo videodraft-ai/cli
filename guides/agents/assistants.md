@@ -37,15 +37,17 @@ videodraft agent archive <workspace>                         # when the user has
 - **Reading starts nothing:** `computers`, `list`, `models`, `about` and `result` ask VideoDraft itself. No agent runs, no computer turns on, and it costs nothing. Never start a task only to find out what is there.
 - `--model` takes an id of `videodraft agent models`. Without it, it is the user's usual one.
 - `--then-sleep` puts its cloud computer to sleep when nothing works there any more.
+- **Going on with the user's own work:** `videodraft agent send <chat> "New data"` and `start --workspace <id>` also work in the user's own chats and workspaces, in the projects and places they picked. They see there that the message is from it. The chat keeps its own mode, so one that asks first still asks the user. `stop` ends there only the answer to its own message. When the user has turned this off (`"personChats": false` in `videodraft agent about`), it can only read there. Prefer a chat that is there when they ask to go on with it.
 - `videodraft agent list --mine` shows only its own work, and `--on "Mac mini"` or `--on cloud` only what is there.
 - The rules of `videodraft skills show agents` count here, too: write a complete task, wait for the task, never start it twice.
 
 ## On a Mac
 
-The user picks the Mac when they allow the assistant, or later with Change in Settings > Assistants. It can work there from then on, and only the user can turn it off or on again **at that Mac**, in Settings > Assistants. (Up to VideoDraft 0.28 it is off at first, and the switch is in Settings > Remote control.) `videodraft agent computers` says when it is off there (`not allowed`), when a Mac can't be reached, or when VideoDraft has to be updated there. Tell the user right away: until then you see nothing of that Mac.
+The user picks the Mac when they allow the assistant, or later with Change in Settings, under Connected assistants. It can work there from then on, and only the user can turn it off or on again **at that Mac**, in the same place. (Up to VideoDraft 0.28 it is off at first, and the switch is in Settings > Remote control.) `videodraft agent computers` says when it is off there (`not allowed`), when a Mac can't be reached, or when VideoDraft has to be updated there. Tell the user right away: until then you see nothing of that Mac.
 
 - VideoDraft has to be open there. While it isn't, a task there needs the user.
 - A task works like the user's own chats there: with their plans, connected tools and VideoDraft credits. `videodraft agent models --on "Mac mini"` lists the models and who pays. (Up to VideoDraft 0.28 only Claude and Codex work there, without paid images and videos.)
+- Writing in the user's own chats there needs VideoDraft 0.30 or later. Before that it can only read them, and the error says so.
 - `files` (to look or to `--get`), `archive`, `delete`, `computer sleep` and `computer wake` are for the cloud only. Ask for the result in the answer.
 
 ## When it stops
@@ -68,7 +70,8 @@ There is no daily limit. When the user names one, keep to it: `videodraft agent 
 ## What it can't do
 
 - Answer questions, approve, change modes or settings, sign in to anything, open a terminal.
-- Write in chats that aren't its own. It may read them when the user allowed that.
+- Write in chats of another assistant, or in the user's own when they turned that off.
+- Archive or delete what the user made.
 - Work on a Mac where the user turned it off.
 - Delete work that could get lost. `videodraft agent archive` works instead.
 
