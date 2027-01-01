@@ -221,8 +221,8 @@ export function registerAuthCommands(program: Command): void {
         );
       if (
         withAgents &&
-        opts.browser !== false &&
-        (wantsCode || isCodeOpen() || !hasBrowser())
+        (wantsCode ||
+          (opts.browser !== false && (isCodeOpen() || !hasBrowser())))
       ) {
         const signedIn = await loginWithCode(ctxOut, {
           name: opts.name,

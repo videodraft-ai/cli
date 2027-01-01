@@ -323,6 +323,15 @@ describe("login, without a browser", () => {
     expect(browser.opened).toHaveLength(1);
   });
 
+  it("--code and --no-wait go before --no-browser", async () => {
+    const asked = await run("login", "--no-browser", "--no-wait");
+    expect(asked).toMatchObject({ waiting: true });
+    const done = await run("login", "--no-browser", "--code");
+    expect(done).toMatchObject({ allowed: true });
+    expect(calls("begin")).toHaveLength(1);
+    expect(calls("token")).toEqual([]);
+  });
+
   it("leaves a login that works for the same account, and no other", async () => {
     saveProfile();
     await run("login", "--code");
