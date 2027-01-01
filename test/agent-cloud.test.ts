@@ -163,7 +163,8 @@ afterEach(async () => {
   process.exitCode = undefined;
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
-  fs.rmSync(home, { recursive: true, force: true });
+  // Windows can still hold a file for a moment.
+  fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   expect(shown).not.toMatch(/vda_[^…]/);
   expect(shown).not.toContain(LINK);
 });
