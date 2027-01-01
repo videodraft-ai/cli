@@ -5,6 +5,24 @@ All notable changes to the `videodraft` CLI. Format loosely follows
 
 ## [Unreleased]
 
+## [0.58.0] - 2027-01-02
+
+### Added
+
+- One login for everything: `videodraft login` now also lets your terminals, and the coding
+  agents in them, give work to your agents in the cloud and on your Macs. Signed in before?
+  Run `videodraft login` once more to add it. Until then your login works as it did.
+- No browser on this computer? `videodraft login` prints an address and a code there, and you
+  allow it on your phone or laptop. It does so by itself over SSH and on servers, and
+  `--code` asks for it. `--no-wait` prints them and ends.
+- `videodraft login --name` says what this terminal is called in your settings.
+
+### Changed
+
+- `videodraft logout` signs out of agents, too.
+- `videodraft agent login` is only needed when the VideoDraft app on your Mac should do the
+  work, or for an assistant with its own rights.
+
 ## [0.57.0] - 2027-01-02
 
 ### Added

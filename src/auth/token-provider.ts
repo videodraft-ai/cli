@@ -5,7 +5,7 @@
  *   1. explicit token (--token flag)
  *   2. VIDEODRAFT_API_KEY env
  *   3. the profile in the config store (PAT, or OAuth with auto-refresh)
- *   4. without one, the sign-in of `videodraft agent login --cloud` (core/media-key.ts)
+ *   4. without one, the key that a person gave with a code (core/media-key.ts)
  *
  * OAuth refresh tokens are SINGLE-USE (the server rotates them), and the CLI
  * shares its config store with other consumers (the macOS app's sidecar). So

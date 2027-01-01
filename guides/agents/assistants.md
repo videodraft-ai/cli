@@ -5,20 +5,20 @@ For a program outside of the VideoDraft app that should give work to the user's 
 ## Sign in
 
 ```bash
-videodraft agent login --name "My assistant" --no-wait       # prints an address and a code, then ends
-videodraft agent login                                       # after the user allowed it: finishes the sign-in
+videodraft login --name "My assistant" --no-wait             # prints an address and a code, then ends
+videodraft login                                             # after the user allowed it: finishes the sign-in
 videodraft agent about                                       # what it may do, where, and the credits it used today
 ```
 
 1. Give the user the address **and** the code. They open it, compare the code, pick the rights and allow it. The code is good for 10 minutes.
 2. Without `--no-wait` the command waits until they have answered.
-3. It prints whose account allowed it. Tell the user. If it isn't theirs, run `videodraft agent logout`.
+3. It prints whose account allowed it. Tell the user. If it isn't theirs, run `videodraft logout`.
 
-`videodraft agent logout` ends the sign-in, and the key works nowhere any more. What it started goes on. When it says that the server couldn't be reached, tell the user to remove the assistant in VideoDraft, in Settings.
+`videodraft logout` ends the sign-in, and the key works nowhere any more. What it started goes on. When it says that the server couldn't be reached, tell the user to remove the assistant in VideoDraft, in Settings.
 
-On a Mac with the VideoDraft app, `login` asks the app. `videodraft agent login --cloud` is this sign-in there. With both the app does the work, and `--cloud` on any command picks this one.
+`videodraft agent login` does the same, and it is the older way. On a Mac with the VideoDraft app that one asks the app, and with `--cloud` it is this sign-in. Where both are there the app does the work, and `--cloud` on any `agent` command picks this one.
 
-The key stays in a file that only this user account can read. Never print, copy or send it. One sign-in covers agents and media: `videodraft login` isn't needed here.
+The key stays in a file that only this user account can read. Never print, copy or send it. One sign-in covers agents and media.
 
 ## Give work, wait, read
 

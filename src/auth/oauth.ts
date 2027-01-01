@@ -22,6 +22,8 @@ import { CliError } from "../core/errors.js";
 
 export const STATIC_CLI_CLIENT_ID = "vd_client_cli";
 export const OAUTH_SCOPE = "mcp";
+/** The same yes also lets this terminal give work to the person's agents. */
+export const WITH_AGENTS_SCOPE = "mcp agents";
 
 export interface OAuthTokens {
   access_token: string;
@@ -46,12 +48,13 @@ export function buildAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   codeChallenge: string;
+  scope?: string;
 }): string {
   const url = new URL("/api/oauth/authorize", params.baseUrl);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", params.clientId);
   url.searchParams.set("redirect_uri", params.redirectUri);
-  url.searchParams.set("scope", OAUTH_SCOPE);
+  url.searchParams.set("scope", params.scope ?? OAUTH_SCOPE);
   url.searchParams.set("state", params.state);
   url.searchParams.set("code_challenge", params.codeChallenge);
   url.searchParams.set("code_challenge_method", "S256");
@@ -119,6 +122,7 @@ export async function authorizeViaLoopback(params: {
   baseUrl: string;
   clientId: string;
   onAuthorizeUrl: (url: string) => void | Promise<void>;
+  scope?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }): Promise<{ code: string; redirectUri: string; verifier: string }> {
@@ -187,6 +191,7 @@ export async function authorizeViaLoopback(params: {
       redirectUri,
       state,
       codeChallenge: challenge,
+      scope: params.scope,
     });
     await params.onAuthorizeUrl(authorizeUrl);
     const code = await codePromise;

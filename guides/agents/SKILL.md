@@ -8,8 +8,7 @@ description: Give work to coding agents on the user's Macs or in the cloud with 
 `videodraft agent` starts a coding agent on this Mac, on another Mac of the user or in the cloud, follows it and brings back its answer. `videodraft capabilities` says whether it works here. `videodraft agent start --help` lists every setting.
 
 - **In a chat of the VideoDraft Mac app** it just works.
-- **In the user's own terminal** the user allows it once with `videodraft agent login`. The app does the work, so it has to be open.
-- **Without the app,** on a server, on another computer or for an assistant of its own, it has a cloud sign-in. That works on the Macs that the user picks and in the cloud. Read `videodraft skills show agents assistants` first.
+- **Everywhere else** `videodraft login` covers it: in the user's own terminal, in another app's chat, on a server, or for an assistant of its own. It works on the user's Macs and in the cloud. Read `videodraft skills show agents assistants` first.
 
 <!-- commands: agents -->
 
@@ -33,7 +32,7 @@ description: Give work to coding agents on the user's Macs or in the cloud with 
 
 **Your terminal**
 
-- `agent login`, `agent logout`: Let a terminal give work to agents
+- `agent login`, `agent logout`: Let the Mac app work for a terminal
 - `agent about`: What this assistant may do
 
 <!-- /commands -->
@@ -102,8 +101,8 @@ videodraft agent start "Run the tests on this machine" --on "Mac mini" --project
 - `send`, `stop`, `wait` and `result` take the ids from there as they are. They begin with `mac:`.
 - The rest is for the user at that Mac: `archive`, `delete`, `files`, answers and approvals.
 
-## In the user's own terminal
+## Through the app on this Mac
 
-`videodraft agent login` shows a number, and the app asks the user if the terminal with that number may start and read work. After "Allow" every terminal of theirs on that Mac can. They end it with `videodraft agent logout`, or in the app in Settings > Remote control. Never run it for the user from a chat: a chat needs none, and the command refuses there.
+With `videodraft agent login` the app on this Mac does the work of the user's terminals, so it has to be open. Only for that it is needed besides `videodraft login`. It shows a number, and the app asks the user if the terminal with that number may start and read work. After "Allow" every terminal of theirs on that Mac can. They end it with `videodraft agent logout`, or in the app in Settings > Remote control. Never run it for the user from a chat: a chat needs none, and the command refuses there.
 
 There it acts for the user. New chats begin with the user's own model and mode, and nothing reports back by itself: use `agent wait` or `agent result`. Deleting for good always asks in the app. `--get` copies to the folder the terminal is in.

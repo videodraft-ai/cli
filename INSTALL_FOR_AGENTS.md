@@ -14,13 +14,13 @@ No Node global? Use `npx -y videodraft@latest <cmd>` for **every** command in th
 
 ## Step 2 — Authenticate
 
-Ask the user to run (it opens their browser for a one-click sign-in):
+Ask the user to run (it opens their browser for a one-click sign-in, which covers media, Drive and giving work to their agents):
 
 ```bash
 videodraft login
 ```
 
-Never ask the user to paste a `vd_mcp_...` token into the chat. In headless/CI, set `VIDEODRAFT_API_KEY` instead. Verify: `videodraft whoami`.
+Never ask the user to paste a `vd_mcp_...` token into the chat. Without a browser here (a server, SSH, a computer of your own), run `videodraft login --no-wait`: it prints an address and a code. Give the user both, and run `videodraft login` again after they allowed it. In CI, set `VIDEODRAFT_API_KEY` instead. Verify: `videodraft whoami`.
 
 ## Step 3 — Install the skill
 

@@ -264,12 +264,13 @@ describe.skipIf(isWindows)("a terminal that is allowed", () => {
     answers = [UNKNOWN];
     let error = await problem("list");
     expect(error.message).toContain("not allowed to use the VideoDraft app");
+    expect(error.hint).toContain("`videodraft agent login`");
     expect(saved().apps).toEqual({});
     error = await problem("list");
     expect(error.message).toBe(
       "This terminal may not use the VideoDraft app yet.",
     );
-    expect(error.hint).toContain("videodraft agent login");
+    expect(error.hint).toContain("`videodraft login`");
     expect([error.exitCode, error.data]).toEqual([
       3,
       { reason: "not_allowed" },

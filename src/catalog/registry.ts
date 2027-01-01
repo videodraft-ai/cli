@@ -1619,9 +1619,9 @@ const ROWS: Row[] = [
   {
     group: "agents",
     section: "terminal",
-    title: "Let a terminal give work to agents",
+    title: "Let the Mac app work for a terminal",
     summary:
-      "Once: the VideoDraft Mac app asks you. Without the app, or with --cloud, you say yes in the browser and pick where: in the cloud, on your Macs or both. A chat of the app needs none.",
+      "Only needed when the VideoDraft app on this Mac should do the work, or for an assistant with its own rights (--cloud). videodraft login covers agents already, and a chat of the app needs nothing.",
     commands: ["agent login", "agent logout"],
     examples: ["videodraft agent login", "videodraft agent login --cloud"],
     words:
@@ -2076,9 +2076,14 @@ const ROWS: Row[] = [
     group: "account",
     section: "identity",
     title: "Sign in or out",
-    summary: "Opens the browser to sign in. Never paste a token into a chat.",
+    summary:
+      "One sign-in for media, Drive and agents. It opens the browser, or with --code it prints an address and a code for another device. Never paste a token into a chat.",
     commands: ["login", "logout"],
-    examples: ["videodraft login", "videodraft logout"],
+    examples: [
+      "videodraft login",
+      "videodraft login --code",
+      "videodraft logout",
+    ],
     words: "authenticate auth token log in key connect",
     does: "w",
   },

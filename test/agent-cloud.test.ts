@@ -331,7 +331,7 @@ describe("agent login, without the app", () => {
     answers = { begin: [BEGUN], collect: [allowed()] };
     const error = await problem("login");
     expect(error.message).toContain("isn't open on this Mac");
-    expect(error.hint).toContain("`videodraft agent login --cloud`");
+    expect(error.hint).toContain("`videodraft login`");
     expect((await problem("login", "--name", "x")).exitCode).toBe(2);
     expect(asked).toEqual([]);
     await run("login", "--cloud");
@@ -348,7 +348,7 @@ describe("the key", () => {
       3,
       { reason: "not_allowed" },
     ]);
-    expect(error.hint).toContain("`videodraft agent login`");
+    expect(error.hint).toContain("`videodraft login`");
     expect(asked).toEqual([]);
   });
 
@@ -426,7 +426,7 @@ describe("the key", () => {
     expect(saved()).toEqual({ [address]: { key: KEY } });
     const error = await problem("list");
     expect(error.exitCode).toBe(3);
-    expect(error.hint).toContain("videodraft agent login");
+    expect(error.hint).toContain("`videodraft login`");
     expect(saved()).toEqual({});
   });
 
