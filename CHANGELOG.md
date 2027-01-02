@@ -3,6 +3,21 @@
 All notable changes to the `videodraft` CLI. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## [0.60.0] - 2027-01-02
+
+### Added
+
+- `videodraft agent models` says how each model asks a question: with a card that waits for
+  `agent answer`, or in its last words, which `agent send` answers. What `agent start` prints
+  says it too, when the model has no card.
+
+### Changed
+
+- `videodraft agent changes` lists the files of a workspace without Git history, the newest first,
+  with their size. It no longer looks as if nothing had changed there.
+- `agent changes` and `agent files` wait for a cloud computer that is starting, and say so when it
+  takes longer. They no longer call it asleep.
+
 ## [0.59.0] - 2027-01-02
 
 ### Added

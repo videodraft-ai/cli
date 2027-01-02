@@ -89,6 +89,11 @@ export interface AssistantModel {
   defaultEffort: string;
   /** `own`: the person's own plan or key. */
   pays: "credits" | "own";
+  /** How a question of its own reaches whoever gave it the work. `card`: it waits for the
+   * answer (`needs-you`, and then `answer`). `text`: it asks in its last words and is
+   * `finished`, and `send` answers it. `plan`: a card in Plan, and `text` else. An approval
+   * is a card with every model. Missing: nobody knows. */
+  questions?: "card" | "text" | "plan";
 }
 
 export interface AssistantWorkspace {
@@ -456,7 +461,13 @@ export interface AssistantMethods {
         status: "added" | "modified" | "deleted" | "renamed";
         added: number;
         removed: number;
+        /** Only with `noGit`, where `added` is counted for one file at most. */
+        size?: number;
+        modifiedAt?: number;
       }>;
+      /** The workspace has no Git history: nobody can say there what is new. `files` are all
+       * that are in it then, the newest first. */
+      noGit?: true;
       /** So many more files. */
       left?: number;
       path?: string;

@@ -52,6 +52,8 @@ videodraft agent archive <workspace>                         # when the user has
 - **Where it runs:** without `--on` on the user's Mac, when they picked one that has the project. The computer is free there. A project that is only in the cloud runs in the cloud. When the user says where, do that: `--on cloud`, or `--on` with a name of `videodraft agent computers`. `here` is none of them: name the Mac.
 - **A Mac that isn't ready** is an error, not a reason to use the cloud. Tell the user what it says, and use `--on cloud` when they want that.
 - **Reading starts nothing:** `computers`, `list`, `models`, `about` and `result` ask VideoDraft itself. No agent runs, no computer turns on, and it costs nothing. Never start a task only to find out what is there.
+- **What a workspace without Git history has:** `changes` lists all its files there, the newest first, and with a file's path what is in it. "No file changed" is only said where Git knows it.
+- **A cloud computer that is starting** is waited for by `changes` and `files`. When it takes longer, they say so: ask again a minute later. Nothing has to be woken for it.
 - `--model` takes an id of `videodraft agent models`. Without it, it is the user's usual one.
 - `--then-sleep` puts its cloud computer to sleep when nothing works there any more.
 - **Going on with the user's own work:** `videodraft agent send <chat> "New data"` and `start --workspace <id>` also work in the user's own chats and workspaces, in the projects and places they picked. They see there that the message is from it. The chat keeps its own mode. `stop` ends there only the answer to its own message, and `videodraft agent queue <chat>` lists and takes back only its own messages that wait; `--resume` goes on with a queue that is on hold. When the user has turned this off (`"personChats": false` in `videodraft agent about`), it can only read there. Prefer a chat that is there when they ask to go on with it.
@@ -97,6 +99,8 @@ Exit code 5 means that it waits for an answer, a yes, a sign-in or credits. The 
   ```
 
   You answer in the user's name. Say yes when it belongs to what they asked for. When you don't know, ask them: pass on the question, the chat's name and the address in the message, where they can answer too. Then wait again with the same id.
+
+- **It is finished, and its answer is a question:** not every model asks with a card. `videodraft agent models` says it under "Asks with", before you start: Claude and Gemini always use a card, Codex only with `--permission plan`, VD Code never. The others ask in their last words. Answer with `videodraft agent send <chat> "<answer>"`. When a question on the way is likely and should wait as a card, start with a model that has one.
 
 - **Only the user can allow it:** what deletes something for good, a secret, a sign-in, and on a Mac what its app always asks about, such as merging a pull request. The message says so. You can say no to it. Tell the user, and don't try to get around it.
 - **The user has no credits left:** they can add some, or the work runs on their Mac.

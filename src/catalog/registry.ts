@@ -1656,7 +1656,7 @@ const ROWS: Row[] = [
     section: "tasks",
     title: "What an agent changed",
     summary:
-      "The files that changed in a workspace, its branch, and its pull request with the checks. With a file, what changed in it. With the cloud sign-in only.",
+      "The files that changed in a workspace, its branch, and its pull request with the checks; without Git history all files there. With a file, what changed in it. With the cloud sign-in only.",
     commands: ["agent changes"],
     examples: [
       "videodraft agent changes <workspace>",
@@ -1743,7 +1743,7 @@ const ROWS: Row[] = [
     section: "computers",
     title: "Models that agents can work with",
     summary:
-      "What --model and --effort of agent start take, and who pays for each.",
+      "What --model and --effort of agent start take, who pays for each, and which ones ask a question with a card.",
     commands: ["agent models"],
     examples: ["videodraft agent models"],
     words: "coding model effort codex claude gemini",

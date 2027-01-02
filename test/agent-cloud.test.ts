@@ -849,6 +849,67 @@ describe("the person's work", () => {
     ]);
   });
 
+  it("lists the files where there is no Git history, and doesn't say that nothing changed", async () => {
+    const note =
+      "This workspace has no Git history, so these are all files in it, the newest first. With `path` you see what is in one.";
+    const file = { path: "shot-note.md", status: "added", removed: 0 };
+    const its = { workspaceId: "w", on: "cloud", noGit: true, git: null };
+    const at = new Date(2027, 0, 2, 9).getTime();
+    answers = {
+      changes: [
+        [
+          200,
+          {
+            ...{ ...its, note },
+            files: [
+              { ...file, added: 0, size: 41, modifiedAt: at },
+              { ...file, path: "a.mp4", added: 0, size: 12_400_000 },
+            ],
+          },
+        ],
+        [
+          200,
+          { ...its, files: [{ ...file, added: 1 }], diff: "+# Shot 01", note },
+        ],
+        [200, { ...its, files: [], note: "There is no file in it yet." }],
+      ],
+    };
+    const text = await run("changes", "w");
+    expect(text).toMatch(/shot-note\.md\s+41 B\s+\S*2027/);
+    expect(text).toMatch(/a\.mp4\s+12 MB/);
+    expect(text).not.toContain("ADDED");
+    expect(shown()).toContain("With a file's path after the workspace");
+    expect(await run("changes", "w", "shot-note.md")).toBe("+# Shot 01\n");
+    await run("changes", "w");
+    expect(shown()).toContain("no file in it yet");
+    expect(shown()).not.toContain("No file changed");
+  });
+
+  it("says before the work begins which models ask with a card", async () => {
+    const model = { efforts: ["high"], defaultEffort: "high", pays: "own" };
+    answers = {
+      models: [
+        [
+          200,
+          {
+            models: [
+              { ...model, id: "opus", label: "Opus", questions: "card" },
+              { ...model, id: "gpt", label: "GPT", questions: "plan" },
+              { ...model, id: "vd", label: "VD Code", questions: "text" },
+              { ...model, id: "new", label: "New" },
+            ],
+          },
+        ],
+      ],
+    };
+    const text = await run("models");
+    expect(text).toContain("ASKS WITH");
+    expect(text).toMatch(/opus .* a card +the person/);
+    expect(text).toMatch(/gpt .* a card in plan, else its last words/);
+    expect(text).toMatch(/vd .* its last words +the person/);
+    expect(shown()).toContain("`videodraft agent send` answers it");
+  });
+
   it("says what waits in a chat, and how to answer each", async () => {
     const question = { key: "q0", question: "Which color?" };
     const options = [{ label: "Red" }, { label: "Blue" }];

@@ -365,6 +365,13 @@ function answersIn(said: string[]): Record<string, string | string[]> {
   );
 }
 
+/** How an agent's own question comes, by what `models` says of it. */
+const ASKS_WITH: Record<string, string> = {
+  card: "a card",
+  text: "its last words",
+  plan: "a card in plan, else its last words",
+};
+
 const ANSWERED: Record<string, string> = {
   answered: "Answered.",
   allowed: "Allowed.",
@@ -1367,7 +1374,7 @@ export function registerAgentCommands(program: Command): void {
   agent
     .command("models")
     .description(
-      "What --model and --effort of `agent start` take, and who pays for it",
+      "What --model and --effort of `agent start` take, who pays for it, and how each model asks a question: with a card that waits, or in its last words",
     )
     .addOption(on("for this computer, by its name in `agent computers`"))
     .option("--workspace <id>", "for a new chat in this workspace")
@@ -1381,18 +1388,30 @@ export function registerAgentCommands(program: Command): void {
       show(reply, (o) => {
         const models: Array<Partial<AssistantModel> & Reply> =
           reply.models ?? [];
+        // An app on this Mac doesn't say how its agents ask.
+        const isKnown = models.some(({ questions }) => questions);
         table(
           o,
-          ["MODEL", "NAME", "EFFORT", "PAID WITH"],
+          [
+            ...["MODEL", "NAME", "EFFORT"],
+            ...(isKnown ? ["ASKS WITH"] : []),
+            "PAID WITH",
+          ],
           models.map((model) => [
             `${model.id}${model.default ? " (the usual one)" : ""}`,
             String(model.label ?? ""),
             (model.efforts ?? [])
               .map((one) => (one === model.defaultEffort ? `${one}*` : one))
               .join(" "),
+            ...(isKnown ? [ASKS_WITH[model.questions ?? ""] ?? ""] : []),
             model.pays === "credits" ? "credits" : "the person's own plan",
           ]),
         );
+        if (isKnown)
+          note(
+            o,
+            "A question on a card waits: `videodraft agent wait` stops for it, and `videodraft agent answer` answers it. In its last words: the task is finished then, and `videodraft agent send` answers it. An approval is a card with every model, with --permission ask.",
+          );
         if (models.some(({ defaultEffort }) => defaultEffort))
           note(o, fmt.dim(o, "* without --effort"));
         notes(o, reply);
