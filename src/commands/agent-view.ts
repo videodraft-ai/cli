@@ -185,9 +185,19 @@ const LETTERS: Record<Changes["files"][number]["status"], string> = {
   renamed: "R",
 };
 
+const sizeOf = (bytes: number): string => {
+  if (bytes < 1_000) return `${bytes} B`;
+  const steps = ["KB", "MB", "GB", "TB"];
+  let size = bytes / 1_000;
+  let at = 0;
+  for (; size >= 999.5 && at < steps.length - 1; at++) size /= 1_000;
+  return `${size < 9.95 ? size.toFixed(1) : Math.round(size)} ${steps[at]}`;
+};
+
 export function showChanges(o: OutputContext, its: Changes): void {
-  const { git, files, diff, left } = its;
-  if (diff !== undefined) {
+  const { git, files, diff, left, noGit } = its;
+  // Of a folder without Git history there are only its files to show.
+  if (diff !== undefined && !(noGit && !diff)) {
     say(diff || "Nothing changed in it.");
     if (its.truncated) note(o, "Shortened: it is longer than this.");
     return;
@@ -204,7 +214,19 @@ export function showChanges(o: OutputContext, its: Changes): void {
         git.pr ? `${pullRequestOf(git.pr)}  ${git.pr.url}` : "none",
       ],
     ]);
-  if (files.length === 0) note(o, "No file changed.");
+  // Without Git history nobody knows if something changed, and its note says so.
+  if (noGit) {
+    if (files.length > 0)
+      table(
+        o,
+        ["FILE", "SIZE", "LAST CHANGED"],
+        files.map(({ path, size, modifiedAt }) => [
+          path,
+          size === undefined ? "" : sizeOf(size),
+          modifiedAt ? new Date(modifiedAt).toLocaleString() : "",
+        ]),
+      );
+  } else if (files.length === 0) note(o, "No file changed.");
   else
     table(
       o,

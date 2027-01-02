@@ -237,6 +237,7 @@ export const withCommands = (text: string): string =>
     .replaceAll("`answers`", "`--answer`")
     .replaceAll("`text`", "`--text`")
     .replaceAll("`repo`", "`--repo`")
+    .replaceAll("With `path`", "With a file's path after the workspace")
     .replaceAll("`resume`", "`--resume`")
     .replace(/\bvda_[\w-]+/g, "vda_…");
 
@@ -353,7 +354,12 @@ async function ask(
       throw error;
     }
     if (tries === 1)
-      tell?.("VideoDraft's server doesn't answer. Trying again.");
+      // It may have said what it waits for, like a computer that is starting.
+      tell?.(
+        said?.body?.code && typeof said.body.error === "string"
+          ? `${withCommands(said.body.error)} Trying again.`
+          : "VideoDraft's server doesn't answer. Trying again.",
+      );
     await sleep(pause);
   }
 }

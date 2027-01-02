@@ -555,6 +555,8 @@ describe.skipIf(isWindows)("a terminal that is allowed", () => {
     const models = await run("models");
     expect(models).toMatch(/opus \(the usual one\).*low high\*.*own plan/);
     expect(models).toMatch(/vd +VD Code +credits/);
+    // The app doesn't say how its agents ask.
+    expect(models).not.toContain("ASKS WITH");
   });
 
   it("says which model, effort and mode an agent got", async () => {

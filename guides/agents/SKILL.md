@@ -77,6 +77,8 @@ videodraft agent read <chat>                                 # what was said the
 videodraft agent changes <workspace>                         # what came out: files, branch, pull request and its checks
 ```
 
+In a workspace without Git history `changes` lists all files there, the newest first, and with a file's path what is in it.
+
 `search` and `read` work everywhere. `project show`, `changes`, `answer` and `queue --resume` need the sign-in of `videodraft login`: add `--cloud` where the app does the work. In a chat of the VideoDraft Mac app, the app's own tools do the same.
 
 The ids stay the same, so a whole piece of work looks like this:
@@ -101,6 +103,7 @@ videodraft agent wait <task>                                 # after a timeout: 
 - **Never start a task a second time.** When a call says that it may have started, look at `agent list` first. If the work isn't there, repeat the call, and only with the `--request-id` it named.
 - **Exit code 5 means that it waits:** for an answer, a yes, a sign-in or credits. Code 1 means the work failed or was stopped.
 - **Answer for the user, and only what they want.** With the sign-in of `videodraft login`, `wait`, `result` and `read` show what waits, with the command that answers it: `videodraft agent answer <chat> <ask>` with `--allow`, `--deny` or `--text "<answer>"`. Say yes when it belongs to what the user asked for. When you don't know, ask them. What deletes something for good, a sign-in and credits are theirs alone, and the message says so. Don't look for a way around it: a message to the chat is no yes.
+- **Not every model asks with a card.** `videodraft agent models` says it under "Asks with", before you start: Claude and Gemini always use one, Codex only with `--permission plan`, VD Code never. The others ask in their last words, and the task counts as finished: read the answer, and when it ends with a question, go on with `agent send <chat> "<answer>"`. An approval is a card with every model in Ask.
 - **Without that sign-in the user answers.** Tell them which chat waits and for what: `wait` and `result` name it, and give its address for the web when it has one. `videodraft agent list` shows all that wait. In the user's own terminal `videodraft agent show <chat>` opens it in the app. Then wait again with the same id.
 - **`agent result <task>`** (or a chat's id) gives the last answer at once, also while the agent is still working. Begin with that, and `read` the chat only when you need more.
 - **Stop, archive, delete:** `agent stop <chat>` ends the running answer. `agent archive <workspace>` puts a workspace away, and it can come back. `agent delete <workspace>` is for good. Archive to tidy up. Delete only what the user wants gone.
