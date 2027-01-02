@@ -3,7 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ callTool: vi.fn(), json: true }));
+const mocks = vi.hoisted(() => ({
+  callTool: vi.fn(),
+  fetch: vi.fn(),
+  json: true,
+}));
 
 vi.mock("../src/cli/context.js", async () => {
   const actual = await vi.importActual<typeof import("../src/cli/context.js")>(
@@ -14,6 +18,7 @@ vi.mock("../src/cli/context.js", async () => {
     buildContext: () => ({
       client: { callTool: mocks.callTool },
       baseUrl: "https://app.videodraft.ai",
+      signIn: "profile",
       out: { json: mocks.json, color: false, isTTY: false },
       flags: { json: mocks.json },
     }),
@@ -34,8 +39,22 @@ beforeEach(() => {
     return true;
   });
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  // Outside of every app, and nothing leaves this computer.
+  for (const name of ["BRIDGE_URL", "BRIDGE_SECRET", "SESSION_SCOPE"])
+    vi.stubEnv(`VIDEODRAFT_${name}`, "");
+  for (const name of ["AGENT_URL", "CLI_BIN", "EDITOR_CLI_BIN"])
+    vi.stubEnv(`VIDEODRAFT_${name}`, "");
+  vi.stubEnv("VIDEODRAFT_APP_DATA", "/nowhere/app");
+  vi.stubEnv("VIDEODRAFT_CONFIG_DIR", "/nowhere/config");
+  vi.stubEnv("PATH", "/nowhere");
+  vi.stubGlobal("fetch", mocks.fetch);
+  mocks.fetch.mockReset().mockRejectedValue(new TypeError("no network"));
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 async function run(...args: string[]): Promise<any> {
   await buildProgram().parseAsync(args, { from: "user" });
@@ -162,6 +181,25 @@ describe("videodraft find", () => {
     }
   });
 
+  it("asks which project is meant, and says what can't run here", async () => {
+    const { ask, found } = await run("find", "create", "a", "new", "project");
+    expect(ask.question).toContain("Ask the person");
+    expect(ask.answers).toHaveLength(3);
+    expect(found[0].command).not.toMatch(/delete|archive|regenerate/);
+    printed = "";
+    const cut = await run("find", "open a .vdproject on my Mac");
+    expect(cut.ask).toBeUndefined();
+    expect(cut.found[0]).toMatchObject({
+      command: "videodraft skills show editor",
+      here: expect.stringContaining("no editor on this computer"),
+    });
+    printed = "";
+    const send = await run("find", "steer a running chat");
+    expect(send.found[0].here).toContain("Run videodraft login once");
+    expect(mocks.callTool).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
   it("refuses a wrong limit", async () => {
     await expect(run("find", "x", "--limit", "0")).rejects.toMatchObject({
       exitCode: 2,
@@ -186,11 +224,41 @@ describe("videodraft capabilities", () => {
     expect(mocks.callTool).toHaveBeenCalledWith("whoami");
   });
 
+  it("is `doctor`, too, and keeps the three sign-ins apart", async () => {
+    mocks.callTool.mockResolvedValue({ email: "a@example.com" });
+    const result = await run("doctor");
+    expect(result.sign_ins).toMatchObject({
+      media: { works: true, as: "signed in with videodraft login" },
+      app: { works: false },
+      cloud: { works: false, next: "videodraft login" },
+    });
+    // Media alone is no sign-in for agents.
+    expect(result.signed_in).toBe(true);
+    expect(works(result)).toMatchObject({ generate: true, agents: false });
+    expect(result.groups.find((g: any) => g.id === "agents").how).toBe(
+      "after_sign_in",
+    );
+    expect(result.here.editor.how).toBe("needs_a_mac");
+    expect(result.command.version).toBe(result.version);
+    expect(result.machine).toHaveProperty("name");
+  });
+
   it("says when nobody is signed in, without failing", async () => {
     mocks.callTool.mockRejectedValue(new AuthError("Not authenticated"));
     const result = await run("capabilities");
     expect(result.signed_in).toBe(false);
     expect(works(result)).toMatchObject({ generate: false, account: true });
+  });
+
+  it("never sends a chat of the app to a login of its own", async () => {
+    vi.stubEnv("VIDEODRAFT_SESSION_SCOPE", "ade-chat:c");
+    mocks.callTool.mockRejectedValue(new AuthError("Not authenticated"));
+    const result = await run("doctor");
+    expect(result.sign_ins.media).toMatchObject({
+      works: false,
+      next: expect.stringContaining("in the app"),
+    });
+    expect(JSON.stringify(result)).not.toContain("videodraft login");
   });
 
   it("knows a key that can only use Drive", async () => {

@@ -4,6 +4,7 @@ import {
   CATALOG_DATA,
   TASKS,
   findByTask,
+  questionFor,
 } from "../src/catalog/index.js";
 import { findCommand } from "../src/commands/discover.js";
 import { buildProgram } from "../src/program.js";
@@ -422,6 +423,117 @@ describe("the commands shown for a request", () => {
         for (const option of bare.match(/--[a-z][a-z0-9-]*/g) ?? [])
           expect(known, command).toContain(option);
       }
+  });
+});
+
+/** What somebody does first decides what comes of it, so here the first one counts. */
+describe("work for agents and the editor", () => {
+  const ENDING = / (archive|delete|stop|cancel|rm|logout)\b/;
+
+  it.each([
+    ["create a new agent project and workspace", "agent project create"],
+    ["make a new repo for an agent to work in", "agent project create"],
+    ["which projects can agents use", "agent projects"],
+    ["open a .vdproject on my Mac", "skills show editor"],
+    ["open Launch.vdproject", "skills show editor"],
+    ["edit a local video timeline", "skills show editor"],
+    ["start a new video project on my mac", "skills show editor"],
+    ["steer a running chat", "agent send"],
+    ["queue a message for later in a chat", "agent send"],
+    ["take back a queued message", "agent queue"],
+    ["approve a pending action", "agent list"],
+    ["how do I approve what an agent asks", "agent answer"],
+    ["answer the question of the agent", "agent answer"],
+    ["which chat waits for me", "agent list"],
+    ["how is my project doing", "agent project show"],
+    ["what changed in the workspace", "agent changes"],
+    ["read a chat", "agent read"],
+    ["clone a github repo", "agent project create"],
+    ["check my connection", "capabilities"],
+    ["who am I asking as, what may this assistant do", "agent about"],
+  ])("%s: %s", (task, start) => {
+    const [first] = find(task);
+    expect(first?.command).toMatch(new RegExp(`^videodraft ${start}( |$)`));
+    expect(first?.command).not.toMatch(ENDING);
+  });
+
+  it("shows steering and queueing side by side", () => {
+    const commands = find(
+      "steer or queue a message in an existing Mac chat",
+    ).map(({ command }) => command);
+    expect(commands.slice(0, 2).sort()).toEqual([
+      'videodraft agent send <chat> "<message>"',
+      'videodraft agent send <chat> "<message>" --queue',
+    ]);
+  });
+
+  it("never offers to end something to somebody who wants something new", () => {
+    for (const task of [
+      "create a new agent project and workspace",
+      "create a new project",
+      "make a workspace for the site",
+      "set up a new cloud computer",
+      "add a new chat to my workspace",
+    ])
+      for (const { command } of find(task, 10))
+        if (/^(create|make)/.test(task))
+          expect(command, task).not.toMatch(ENDING);
+    // Who wants that still finds it.
+    expect(find("archive my workspace")[0]!.command).toContain("agent archive");
+    expect(find("delete the workspace I made")[0]!.command).toContain(
+      "agent delete",
+    );
+  });
+
+  it("puts the free cut before paid edits", () => {
+    for (const task of ["edit a local video timeline", "fix my timeline"]) {
+      const [first] = find(task);
+      expect([first?.spends, first?.note]).toEqual([
+        false,
+        expect.stringContaining("This is free"),
+      ]);
+    }
+  });
+
+  it("says how to approve", () => {
+    expect(find("approve a pending action")[0]!.note).toMatch(
+      /agent answer.*Or the person does.*agent show/,
+    );
+  });
+});
+
+describe("which project somebody means", () => {
+  it.each([
+    "create a new project",
+    "start a project",
+    "make me a new project called Launch",
+  ])("is asked: %s", (task) => {
+    const ask = questionFor(task)!;
+    expect(ask.question).toContain("Ask the person");
+    expect(ask.answers.map(({ command }) => command)).toEqual([
+      'videodraft agent project create "<name>"',
+      "videodraft skills show editor",
+      "videodraft skills show web-projects",
+    ]);
+  });
+
+  it.each([
+    "create a new agent project and workspace",
+    "make a .vdproject",
+    "start a new video project",
+    "make a storyboard project on the web",
+    "create a project for codex",
+    "list my projects",
+    "delete a project",
+    "make a video of a dog",
+  ])("is clear: %s", (task) => {
+    expect(questionFor(task)).toBeUndefined();
+  });
+
+  it("never offers the web editor where there is none", () => {
+    expect(
+      questionFor("create a new project", { web: false })!.answers,
+    ).toHaveLength(2);
   });
 });
 

@@ -314,7 +314,7 @@ describe.skipIf(isWindows)("a terminal that is allowed", () => {
     for (const [app, here] of [
       [
         "unknown chat; use list_chats or search_transcripts",
-        "unknown chat; use `videodraft agent list`",
+        "unknown chat; use `videodraft agent list` or `videodraft agent search`",
       ],
       [
         "unknown workspace; use ade_list_workspaces",
@@ -335,7 +335,9 @@ describe.skipIf(isWindows)("a terminal that is allowed", () => {
       }),
     ];
     await run("result", "c");
-    expect(shown()).toContain("Read the rest in the app.");
+    expect(shown()).toContain(
+      "Read the rest with `videodraft agent read <chat>`.",
+    );
   });
 
   it("speaks to the person", async () => {
@@ -343,6 +345,251 @@ describe.skipIf(isWindows)("a terminal that is allowed", () => {
     await run("result", "c");
     expect(shown()).toContain("Needs you (Trailer)");
     expect(process.exitCode).toBe(5);
+  });
+
+  it("names the chat that waits, and how to open it", async () => {
+    answers = [
+      said({
+        ...{ state: "needs-you", why: "approval", chatId: "c", on: "here" },
+        ...{ chatTitle: "Cut the trailer", workspaceName: "Trailer" },
+        detail: "It wants to run a command.",
+      }),
+    ];
+    await run("wait", "c");
+    expect(shown()).toContain(
+      'Needs you ("Cut the trailer", Trailer, this Mac)',
+    );
+    expect(shown()).toContain("videodraft agent show c");
+    expect(process.exitCode).toBe(5);
+  });
+
+  it("opens a chat in the app", async () => {
+    answers = [said({ status: "shown", chatId: "c", chatTitle: "Trailer" })];
+    expect(await run("show", "c")).toBe("Trailer: shown\n");
+    expect(asked[0]!.body).toMatchObject({
+      op: "ade_show_chat",
+      args: { chatId: "c" },
+    });
+  });
+
+  it("lists the projects with their place, and only there when asked", async () => {
+    answers = [
+      said({
+        projects: [{ id: "p1", name: "Site", path: "/a/site" }],
+        cloudProjects: [{ id: "cloud:p2", name: "Film", repo: "maya/film" }],
+      }),
+    ];
+    const text = await run("projects");
+    expect(text).toMatch(/this Mac +Site +\/a\/site +p1/);
+    expect(text).toMatch(/cloud +Film +maya\/film +cloud:p2/);
+    expect(
+      JSON.parse(await run("projects", "--on", "cloud", "--json")).projects,
+    ).toEqual([
+      { id: "cloud:p2", name: "Film", repo: "maya/film", on: "cloud" },
+    ]);
+    answers = [
+      said({
+        on: "Mac mini",
+        workspaces: [],
+        projects: [{ id: "mac:m1:p1", name: "Shop" }],
+        note: "Some are not shown to you.",
+      }),
+    ];
+    expect(await run("projects", "--on", "Mac mini")).toContain("mac:m1:p1");
+    expect(shown()).toContain("Some are not shown to you.");
+  });
+
+  it("makes a project once, also when the answer got lost", async () => {
+    const made = said({
+      ...{ status: "created", projectId: "p9", projectName: "Launch site" },
+      ...{ on: "here", path: "/a/launch-site" },
+    });
+    answers = [refused(504, "The app didn't answer in time."), made];
+    const text = await run("project", "create", "Launch", "site");
+    expect(text).toContain("Launch site (this Mac)");
+    expect(text).toContain("p9");
+    expect(shown()).toContain('videodraft agent start "<task>" --project p9');
+    expect(asked.map(({ body }) => body.op)).toEqual([
+      ...["ade_create_project", "ade_create_project"],
+    ]);
+    const [first, second] = asked.map(({ body }) => body.args);
+    expect(first).toMatchObject({ name: "Launch site" });
+    expect(first!.requestId).toMatch(/^[\w-]{8,100}$/);
+    expect(second!.requestId).toBe(first!.requestId);
+  });
+
+  it("never takes the project that has the name already", async () => {
+    answers = [
+      refused(
+        409,
+        'There is a project called "Site" on this Mac already: p1. Take another name, or work in that one.',
+      ),
+    ];
+    const error = await problem("project", "create", "Site");
+    expect([error.message, error.exitCode]).toEqual([
+      expect.stringContaining("p1"),
+      1,
+    ]);
+    expect(asked).toHaveLength(1);
+    expect((await problem("project", "create", " ")).exitCode).toBe(2);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("reads and searches the chats of this Mac", async () => {
+    const turn = { index: 3, startedAt: 1_790_000_000_000, tools: [] };
+    answers = [
+      said({
+        ...{ chatId: "c", title: "Login", workspaceName: "Trailer" },
+        ...{ on: "here", nextCursor: "3" },
+        turns: [{ ...turn, user: "Fix it", assistant: "Fixed in auth.ts" }],
+      }),
+    ];
+    const text = await run("read", "c", "--limit", "1");
+    expect(text).toContain("#3  The person");
+    expect(text).toContain("Fixed in auth.ts");
+    expect(shown()).toContain("Login (Trailer, this Mac)");
+    expect(shown()).toContain("Older ones: --cursor 3");
+    expect(asked[0]!.body).toMatchObject({
+      ...{ op: "ade_read_chat", args: { chatId: "c", limit: 1 } },
+    });
+    answers = [
+      said({
+        hits: [
+          {
+            ...{ chatId: "c", chatTitle: "Login", workspaceName: "Trailer" },
+            snippets: [{ turnIndex: 3, snippet: "…fixed in\n auth.ts…" }],
+          },
+        ],
+      }),
+    ];
+    expect(await run("search", "auth", "--days", "7")).toContain(
+      "Login (Trailer)\n  #3 …fixed in auth.ts…\n  videodraft agent read c",
+    );
+    expect(asked[1]!.body).toMatchObject({
+      op: "ade_search_transcripts",
+      args: { query: "auth", sinceDays: 7 },
+    });
+  });
+
+  it("says what helps where the app has no answer for a terminal", async () => {
+    for (const args of [
+      ["project", "show", "p"],
+      ["project", "create", "--repo", "a/b"],
+      ["changes", "w"],
+      ["answer", "c", "k", "--allow"],
+      ["queue", "c", "--resume"],
+    ]) {
+      const error = await problem(...args);
+      expect([error.exitCode, error.hint], args.join(" ")).toEqual([
+        2,
+        expect.stringContaining(
+          "Run `videodraft login` first, and add --cloud",
+        ),
+      ]);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it("looks after the messages that wait in a chat", async () => {
+    const waiting = { queuedId: "q1", position: 2, preview: "Then the docs" };
+    answers = [said({ chatId: "c", messages: [waiting], others: 1 })];
+    expect(await run("queue", "c")).toContain("Then the docs");
+    expect(shown()).toContain("1 more waits there from others.");
+    answers = [said({ queuedId: "q1", message: "Then the docs, all." })];
+    expect(await run("queue", "c", "--read", "q1")).toBe(
+      "Then the docs, all.\n",
+    );
+    answers = [said({ queuedId: "q1" })];
+    await run("queue", "c", "--edit", "q1", "--text", "Only the README");
+    await run("queue", "c", "--remove", "q1");
+    expect(
+      asked.map(({ body: { args } }) => [
+        args.action,
+        args.queuedId,
+        args.message,
+      ]),
+    ).toEqual([
+      ["list", undefined, undefined],
+      ["read", "q1", undefined],
+      ["edit", "q1", "Only the README"],
+      ["delete", "q1", undefined],
+    ]);
+    for (const wrong of [
+      ["--read", "q1", "--remove", "q1"],
+      ["--edit", "q1"],
+      ["--text", "x"],
+    ])
+      expect((await problem("queue", "c", ...wrong)).exitCode).toBe(2);
+    expect(asked).toHaveLength(4);
+  });
+
+  it("says who asks, and with what it would work", async () => {
+    answers = [
+      said({
+        app: { version: "0.31.0", signedIn: true, privateMode: false },
+        as: { kind: "terminal", name: "iTerm2" },
+        places: { here: true, cloud: true, macs: ["Mac mini"] },
+        ...{ projects: 4, agents: ["Claude", "Codex"], model: "opus" },
+      }),
+    ];
+    const text = await run("about");
+    for (const part of [
+      'your terminal "iTerm2"',
+      "the VideoDraft app 0.31.0 on this Mac",
+      'here, cloud, "Mac mini"',
+      "4 on this Mac",
+      "Claude, Codex",
+    ])
+      expect(text).toContain(part);
+    answers = [
+      said({
+        models: [
+          {
+            ...{ id: "opus", label: "Opus", efforts: ["low", "high"] },
+            ...{ defaultEffort: "high", pays: "plan", default: true },
+          },
+          { id: "vd", label: "VD Code", efforts: [], pays: "credits" },
+        ],
+      }),
+    ];
+    const models = await run("models");
+    expect(models).toMatch(/opus \(the usual one\).*low high\*.*own plan/);
+    expect(models).toMatch(/vd +VD Code +credits/);
+  });
+
+  it("says which model, effort and mode an agent got", async () => {
+    answers = [
+      said({
+        ...{ chatId: "c", workspaceId: "w", workspaceName: "Trailer" },
+        ...{ model: "opus", effort: "high", permission: "ask" },
+      }),
+    ];
+    expect(await run("start", "Cut it")).toContain("opus, high effort, ask");
+    await run("send", "c", "Go on");
+    expect(shown()).toContain("(opus, high effort, ask)");
+  });
+
+  it("says that the app is too old instead of a word that nobody knows", async () => {
+    answers = [refused(500, "unknown sidecar op: ade_create_project")];
+    for (const args of [
+      ["project", "create", "Site"],
+      ["show", "c"],
+      ["queue", "c"],
+      ["read", "c"],
+      ["search", "x"],
+      ["models"],
+      ["about"],
+    ]) {
+      const error = await problem(...args);
+      expect(error.message).toBe(
+        "VideoDraft on this Mac is older than this command.",
+      );
+      expect([error.exitCode, error.data]).toMatchObject([
+        1,
+        { reason: "old_app" },
+      ]);
+      expect(error.hint).toContain("Update the app");
+    }
   });
 });
 

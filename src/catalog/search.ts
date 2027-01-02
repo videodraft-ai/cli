@@ -73,6 +73,7 @@ function dropE(word: string): string {
 /** Turns of phrase, replaced before single words are looked at. */
 const PHRASES: [RegExp, string][] = [
   // A file's name says nothing, its kind does.
+  [/\S+\.vdproject\b/g, " vdproject "],
   [/\S+\.(mp4|mov|m4v|webm|mkv)\b/g, " video "],
   [/\S+\.(png|jpe?g|webp|heic)\b/g, " image "],
   [/\S+\.(mp3|wav|m4a|aac)\b/g, " audio "],
@@ -147,6 +148,7 @@ const SAME: Record<string, string> = {};
       "language",
       "english spanish german french italian portuguese hindi japanese korean chinese arabic russian turkish polish dutch",
     ],
+    ["approve", "approval approvals confirm confirmation"],
     ["website", "youtube instagram tiktok facebook vimeo linkedin twitter"],
   ] as [string, string][]
 ).forEach(([word, others]) => {
@@ -538,6 +540,56 @@ export function costOf(
     : { spends: false, price: own ? undefined : entry?.price };
 }
 
+/** Commands that end something or put it away. Nobody who wants something new wants those. */
+const ENDS = /^(archive|cancel|delete|end|remove|stop|switch .* off)\b/i;
+const WANTS_END =
+  /\b(archiv|cancel|clean|clear|close|delet|end|eras|get rid|hide|kill|put away|remov|shut|stop|take out|tidy|turn off|undo)/;
+
+/** A wish that fits several things which have little to do with each other. */
+export interface Question {
+  question: string;
+  answers: { title: string; command: string; note: string }[];
+}
+
+/**
+ * "Create a new project" can mean three things. Guessing makes the wrong one, so this asks.
+ * Any word that says which one is enough for no question.
+ */
+export function questionFor(
+  text: string,
+  options: { web?: boolean } = {},
+): Question | undefined {
+  const words = plainWords(text.slice(0, 400)).split(" ");
+  const some = (list: string) => words.some((word) => has(list, word));
+  if (!some("project projects")) return undefined;
+  if (!some("create make new start add set setup begin")) return undefined;
+  const known =
+    "agent agents workspace workspaces chat code coding repo repository git github branch task app software vdproject editor timeline cut edit film movie video videos footage clip clips web website hosted storyboard storyboards scene scenes script blender after premiere resolve final list show open find delete remove archive rename star checkpoint";
+  if (some(known) || words.some((word) => /^(codex|claude|gemini)$/.test(word)))
+    return undefined;
+  const answers = [
+    {
+      title: "For agents to work in: code, files, any task",
+      command: 'videodraft agent project create "<name>"',
+      note: "Look first at what is there: videodraft agent projects",
+    },
+    {
+      title: "To cut a video on a Mac (.vdproject)",
+      command: "videodraft skills show editor",
+      note: "The VideoDraft editor makes it: project_manage, action create.",
+    },
+    {
+      title: "A storyboard in the web editor",
+      command: "videodraft skills show web-projects",
+      note: "Only when the person wants it on the web.",
+    },
+  ];
+  return {
+    question: "Which kind of project? Ask the person when they didn't say.",
+    answers: options.web === false ? answers.slice(0, 2) : answers,
+  };
+}
+
 /** The kinds of work that start from a file or make one. */
 const MAKING = "image video audio avatar 3d";
 
@@ -629,6 +681,18 @@ export function findByTask(
       has(MAKING, doc.task?.section ?? entry?.section)
     )
       score *= sourceFit(command, sources, makes);
+    if (
+      makes &&
+      entry?.group !== "generate" &&
+      ENDS.test(doc.task?.title ?? entry?.title ?? "") &&
+      !WANTS_END.test(plain)
+    )
+      return;
+    // A timeline is cut in the editor, for free. Making its pictures anew is something else.
+    if (/\b(timelines?|vdproject)\b/.test(plain)) {
+      if ((doc.task?.group ?? entry?.group) === "generate") score *= 0.5;
+      else if (command === "videodraft skills show editor") score *= 1.5;
+    }
     // Looking something up is not doing it, and the other way round.
     if ((entry?.effects.readOnly ?? false) !== asks) score *= asks ? 0.85 : 0.8;
     let model: string | undefined;

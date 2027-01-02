@@ -110,12 +110,37 @@ export async function askApp(
   withinMs: number = ANSWER_MS,
 ): Promise<Reply> {
   const ask = isInChat() ? askFromChat : askFromTerminal;
-  const reply = await ask(op, args, withinMs);
+  const reply = await ask(op, args, withinMs).catch((error) => {
+    if (
+      SINCE_031.has(op) &&
+      error instanceof CliError &&
+      UNKNOWN_OP.test(error.message)
+    )
+      throw new CliError(
+        "VideoDraft on this Mac is older than this command.",
+        EXIT.ERROR,
+        "Update the app, then try again. `videodraft capabilities` says which version it is.",
+        { reason: "old_app" },
+      );
+    throw error;
+  });
   for (const field of ["note", "detail"])
     if (typeof reply[field] === "string")
       reply[field] = withCommands(reply[field]);
   return reply;
 }
+
+/** What the app does for a terminal since 0.31, and how an older one says that it can't. */
+const SINCE_031: ReadonlySet<string> = new Set([
+  "ade_connection",
+  "ade_create_project",
+  "ade_list_models",
+  "ade_manage_chat_queue",
+  "ade_read_chat",
+  "ade_search_transcripts",
+  "ade_show_chat",
+]);
+const UNKNOWN_OP = /unknown sidecar op|can't do that\. Use the app/;
 
 const resultOf = (body: Said): Reply => {
   if (!body.ok)
@@ -141,12 +166,19 @@ const COMMANDS: Array<[string | RegExp, string]> = [
     'This VideoDraft app only takes "here" or "cloud" for --on. For another Mac, update the app.',
   ],
   [/^on (?=is|must be)/, "--on "],
-  ["list_chats or search_transcripts", "`videodraft agent list`"],
+  [
+    "list_chats or search_transcripts",
+    "`videodraft agent list` or `videodraft agent search`",
+  ],
   ["ade_list_workspaces", "`videodraft agent list --workspaces`"],
-  ["ade_list_projects", "`videodraft agent list --workspaces`"],
+  ["ade_list_projects", "`videodraft agent projects`"],
   ["list_chats", "`videodraft agent list`"],
   ["(stop_chat)", "(`videodraft agent stop <chat>`)"],
-  ["Read the rest with read_chat", "Read the rest in the app"],
+  [
+    "Read the rest with read_chat",
+    "Read the rest with `videodraft agent read <chat>`",
+  ],
+  ["read_chat reads one", "`videodraft agent read <chat>` reads one"],
   [
     "call list_models for the ones that can",
     "the app's model menu has the ones that can",

@@ -36,6 +36,7 @@ For a native production, use cloud tools for asset generation and optional scrip
 - `videodraft` and the hosted VideoDraft MCP generate assets and can manage hosted web projects. They use the user's VideoDraft account and credits. In VideoDraft ADE, use them mainly as the source of generated media and optional storyboards for the native production.
 - `videodraft_editor` edits local `.vdproject` packages. It has no generation, account, model, or credit tools.
 - Inside VideoDraft ADE on a supported Mac, the editor MCP is injected automatically for Claude, Codex, OpenCode and Grok in both Code and VideoDraft modes. It starts headlessly before the chat opens. The user does not need to click Open Editor, and closing or hiding the editor window does not stop headless editing.
+- This guide also prints where no editor is. `videodraft capabilities` says whether one is here, whether it runs, and which version.
 - Outside that environment, use the editor only if `videodraft_editor` MCP tools are already exposed or the `videodraft-editor` executable is on PATH. Do not confuse the public `videodraft` cloud CLI with the separate native editor executable.
 
 Prefer the direct MCP tools when they are available. The terminal bridge is useful for scripts, diagnostics, or an agent session where the MCP was not injected.
@@ -124,7 +125,7 @@ An MCP session can begin without a project selected. Project selection belongs t
 
 1. If the user named an existing project but its identity is unclear, call `project_manage` with `operation: "project"` and `parameters.action: "list"`.
 2. Open the exact project with `action: "open"` and the returned `id`, an unambiguous `name`, or the `.vdproject` `path`.
-3. Create only when the user wants a new local edit. `action: "create"` accepts optional `name`, `fps`, `aspectRatio`, and `quality`.
+3. Create only when the user wants a new local edit. `action: "create"` accepts optional `name`, `fps`, `aspectRatio`, and `quality`, and no `path`: the editor saves it in its own projects folder, and the reply gives the path. For a copy somewhere else, export with `mode: "videodraft"` and `outputPath`.
 4. Treat `isActive` as this session's target and `isVisible` as the project shown in the UI. Headless editing only needs the session target.
 5. Use `action: "close"` only when closing is part of the task. It saves first and never deletes the project. Afterwards other calls answer `no_project` until you open or create a project again.
 6. Your session edits its own project even while another project's window is in front. If the user says "this clip" or "here" and `edit_snapshot` has no `selection`, or `selection.visible` is false, they are looking at something else: ask before editing. An older editor may instead refuse the write because another project is in front; tell the user rather than taking the front yourself. Never change which project is in front with Computer Use or other UI automation.
@@ -291,6 +292,8 @@ videodraft-editor show
 videodraft-editor hide
 ```
 
-Each `videodraft-editor` invocation is a separate connection, so a project opened by one call is NOT remembered by the next. Pass `--project <path>` on every `tool` call that operates on a project; without it, a follow-up call answers `no_project` (no project is open for this session) even though the open succeeded. For the same reason, `edit_undo` has nothing to undo from the terminal: it only reverses an edit made on its own connection.
+Each `videodraft-editor` invocation is a separate connection, so a project opened by one call is NOT remembered by the next. Pass `--project <path>` on every `tool` call that operates on a project; without it, a follow-up call answers `no_project` (no project is open for this session) even though the open succeeded. For the same reason, send every `edit_apply` from the terminal with a `requestId`: `edit_undo` needs that id there (`--json '{"requestId":"…"}'`) and refuses once something else changed the project. An editor of 0.30 or older can't undo from the terminal; the person can, with Edit > Undo.
+
+`status` starts nothing. When it says `compatible: "false"`, the running editor and this command are from different copies of VideoDraft. Its `message` names both: quit the other copy, or open VideoDraft again so that it puts its own command back. Nothing is wrong with the project then, so don't make a new one.
 
 Control and tool commands auto-start a headless editor if none is running. `show` only reveals the already-running UI. Use `videodraft-editor tool <name> --json -` to read a JSON object from stdin when shell quoting would be fragile. Never read, copy, or expose the editor's rotating local authentication secret.

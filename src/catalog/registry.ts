@@ -1485,6 +1485,49 @@ const ROWS: Row[] = [
   {
     group: "agents",
     section: "tasks",
+    title: "Projects that agents can work in",
+    summary:
+      "Each project with its id and where it is: this Mac, another Mac or the cloud. What isn't in the list isn't allowed, or it isn't there.",
+    commands: ["agent projects"],
+    examples: [
+      "videodraft agent projects",
+      'videodraft agent projects --on "Mac mini"',
+    ],
+    words: "list project ids repositories repos folders which allowed",
+    does: "r",
+  },
+  {
+    group: "agents",
+    section: "tasks",
+    title: "How a project is doing",
+    summary:
+      "One project at a glance: its repositories, the workspaces used last with their branch, pull request and checks, and the chats that work, wait for an answer or were used last. With the cloud sign-in only.",
+    commands: ["agent project show"],
+    examples: ["videodraft agent project show <project>"],
+    words:
+      "overview repository git branch pull request pr active recent working waiting context",
+    does: "r",
+  },
+  {
+    group: "agents",
+    section: "tasks",
+    title: "Make a new project for agents",
+    summary:
+      "Makes a project on this Mac, on another Mac of yours or in the cloud: empty, or with a GitHub repository. It never takes one that is there instead: what is there already is refused, with that one's id.",
+    commands: ["agent project create"],
+    examples: [
+      'videodraft agent project create "<name>"',
+      'videodraft agent project create "<name>" --on cloud',
+      "videodraft agent project create --repo <owner/name> --on cloud",
+    ],
+    words:
+      "create new add start top level project workspace code coding repository github clone folder scratch agent",
+    note: 'Look first at what is there: videodraft agent projects. A workspace is always in a project, and this one makes it: videodraft agent start "<task>" --project <id>',
+    does: "w",
+  },
+  {
+    group: "agents",
+    section: "tasks",
     title: "Start an agent",
     summary:
       "Gives a coding agent a task, on this Mac, on another Mac of yours or in the cloud, in a new workspace or in a new chat of one.",
@@ -1504,12 +1547,87 @@ const ROWS: Row[] = [
     section: "tasks",
     title: "Send an agent a message",
     summary:
-      "Goes on with a chat. A running answer reads the message at its next step.",
+      "Goes on with a chat. A running answer reads the message at its next step, and with --queue it waits until that answer ends.",
     commands: ["agent send"],
-    examples: ['videodraft agent send <chat> "Also update the docs"'],
-    words: "tell steer reply follow up message continue",
+    examples: ['videodraft agent send <chat> "<message>"'],
+    words:
+      "tell steer reply follow up message continue existing running chat join now also",
+    note: "A running answer reads it at its next step.",
     price: AGENT_PRICE,
     does: "wo$",
+  },
+  {
+    group: "agents",
+    section: "tasks",
+    title: "Answer what a chat asks",
+    summary:
+      "Answers a question, a form, a plan or an approval that waits in a chat, for you. What deletes something for good stays yours. With the cloud sign-in only.",
+    commands: ["agent answer"],
+    examples: [
+      "videodraft agent answer <chat> <ask> --allow",
+      'videodraft agent answer <chat> <ask> --text "<answer>"',
+    ],
+    words:
+      "approve allow deny confirm yes no reply question form plan permission card pending unblock",
+    note: "videodraft agent read <chat> shows what waits there, with its id.",
+    does: "wo",
+  },
+  {
+    group: "agents",
+    section: "tasks",
+    title: "Read a chat",
+    summary:
+      "What was said in a chat, a page at a time: each message and its answer, without what tools said. It also shows what waits there for an answer.",
+    commands: ["agent read"],
+    examples: [
+      "videodraft agent read <chat>",
+      "videodraft agent read <chat> --oldest",
+    ],
+    words: "history conversation messages thread whole earlier context",
+    does: "r",
+  },
+  {
+    group: "agents",
+    section: "tasks",
+    title: "Search past chats",
+    summary:
+      "Finds the chats where something was said or decided, in the projects that are allowed, with a few words around it.",
+    commands: ["agent search"],
+    examples: [
+      'videodraft agent search "login redirect"',
+      'videodraft agent search "launch film" --project site --days 30',
+    ],
+    words:
+      "find look history decided decision earlier work past chats conversations context",
+    does: "r",
+  },
+  {
+    group: "agents",
+    section: "tasks",
+    title: "Messages that wait in a chat",
+    summary:
+      "Lists what waits until a running answer ends. Reads one, changes one, takes one back, or goes on with a queue that is on hold.",
+    commands: ["agent queue"],
+    examples: [
+      "videodraft agent queue <chat>",
+      "videodraft agent queue <chat> --remove <id>",
+      "videodraft agent queue <chat> --resume",
+    ],
+    words:
+      "queued waiting line withdraw take back edit read resume paused hold",
+    note: "With only the chat it lists them and changes nothing. Messages of others are only a number.",
+    does: "wd",
+  },
+  {
+    group: "agents",
+    section: "tasks",
+    title: "Show a chat in the app",
+    summary:
+      "Opens a chat in VideoDraft on this Mac, for example the one that waits for an approval. It answers and approves nothing.",
+    commands: ["agent show"],
+    examples: ["videodraft agent show <chat>"],
+    words: "open tab window bring front card waiting look",
+    does: "wi",
   },
   {
     group: "agents",
@@ -1531,6 +1649,21 @@ const ROWS: Row[] = [
     commands: ["agent result"],
     examples: ["videodraft agent result <task>"],
     words: "answer output summary outcome read status",
+    does: "r",
+  },
+  {
+    group: "agents",
+    section: "tasks",
+    title: "What an agent changed",
+    summary:
+      "The files that changed in a workspace, its branch, and its pull request with the checks. With a file, what changed in it. With the cloud sign-in only.",
+    commands: ["agent changes"],
+    examples: [
+      "videodraft agent changes <workspace>",
+      "videodraft agent changes <workspace> src/app.ts",
+    ],
+    words:
+      "diff result git branch commit pull request pr checks ci changed files review",
     does: "r",
   },
   {
@@ -1610,7 +1743,7 @@ const ROWS: Row[] = [
     section: "computers",
     title: "Models that agents can work with",
     summary:
-      "What --model of agent start takes, and which cost credits. For the cloud sign-in.",
+      "What --model and --effort of agent start take, and who pays for each.",
     commands: ["agent models"],
     examples: ["videodraft agent models"],
     words: "coding model effort codex claude gemini",
@@ -1631,12 +1764,12 @@ const ROWS: Row[] = [
   {
     group: "agents",
     section: "terminal",
-    title: "What this assistant may do",
+    title: "Who asks here, and what it may do",
     summary:
-      "For the cloud sign-in: its rights, projects and places, and its credits for today.",
+      "Which sign-in or chat the agent commands use, its rights and its places. With a sign-in of its own also the projects and the credits for today.",
     commands: ["agent about"],
     examples: ["videodraft agent about"],
-    words: "assistant rights limit credits left today allowed",
+    words: "assistant rights limit credits left today allowed identity scope",
     does: "r",
   },
 
@@ -2132,10 +2265,11 @@ const ROWS: Row[] = [
     section: "help",
     title: "What works here",
     summary:
-      "What this version can do on this computer with this sign-in: which groups, the editor, creative apps, agents.",
-    commands: ["capabilities"],
-    examples: ["videodraft capabilities --json"],
-    words: "available supported rights permissions version check setup works",
+      "What this version can do on this computer: each of the three sign-ins, which copy of the command runs, the editor, creative apps and agents. It only looks.",
+    commands: ["capabilities", "doctor"],
+    examples: ["videodraft capabilities", "videodraft capabilities --json"],
+    words:
+      "available supported rights permissions version check setup works connection connected diagnose problem broken outdated",
     does: "r",
   },
   {
@@ -3008,6 +3142,41 @@ export const TASKS: CatalogTask[] = [
     command: "videodraft skills show library download",
     words: "youtube instagram tiktok x save get link url online",
     note: "VideoDraft has no downloader of its own. The guide says how to do it with yt-dlp on this computer.",
+  },
+  {
+    title: "Queue a message for an agent",
+    group: "agents",
+    section: "tasks",
+    command: 'videodraft agent send <chat> "<message>" --queue',
+    words:
+      "later after waits until answer ends line next existing running chat separate work",
+    note: "It waits until the running answer ends. What waits: videodraft agent queue <chat>",
+  },
+  {
+    title: "Find the chat that waits for an approval",
+    group: "agents",
+    section: "tasks",
+    command: "videodraft agent list",
+    words:
+      "approve action pending permission card allow confirm yes question answer needs you blocked decide",
+    note: "The list says which chat waits. This answers it: videodraft agent answer <chat> <ask>. Or the person does, in VideoDraft, and on that Mac this opens the chat: videodraft agent show <chat>",
+  },
+  {
+    title: "Open or edit a project in the editor (.vdproject)",
+    group: "account",
+    section: "help",
+    command: "videodraft skills show editor",
+    words:
+      "open edit vdproject local mac file path timeline video native existing film cut",
+    note: "This is free, in the VideoDraft editor on a Mac. Open the exact file: project_manage with operation project, action open and its path.",
+  },
+  {
+    title: "Make a new project in the editor (.vdproject)",
+    group: "account",
+    section: "help",
+    command: "videodraft skills show editor",
+    words: "create start new video film local mac timeline native vdproject",
+    note: "This is free, in the VideoDraft editor on a Mac. project_manage with action create takes name, fps, aspectRatio and quality. It chooses the folder, and the answer names it.",
   },
   {
     title: "Cut, trim or join videos",

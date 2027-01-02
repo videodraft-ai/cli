@@ -1,5 +1,26 @@
 # Connect: CLI, MCP, keys and who pays
 
+## Where you are decides what you have
+
+Look first, before you sign in to anything: `videodraft capabilities` (or `videodraft doctor`). It starts nothing and costs nothing. It names the version that runs, the computer, and three sign-ins that are easily taken for each other: the one for media, the app on this Mac, and the cloud sign-in for agents. One can work while another doesn't.
+
+| You are                                                      | Sign-in                                                                                                      | You reach                                                                    | Not from here                                                           |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| A chat of the VideoDraft Mac app                             | None. It has the chat's own rights and mode                                                                  | This Mac, the user's other Macs, the cloud, and the editor through its tools | Saying yes to a card, also to your own                                  |
+| A terminal on the user's Mac, or a chat of another app there | `videodraft login`. Only for the app itself to do the work: `videodraft agent login`, and the user allows it | The same, as the user's own terminal. The editor through `videodraft-editor` | The same                                                                |
+| An assistant on a computer of its own                        | `videodraft login --name "<your name>" --no-wait`, and the user allows it                                    | The projects and places that the user picked                                 | The user's files and the editor. An agent on their Mac works with those |
+
+A guide says how something works, not that it works here. `capabilities` says that, with `how`: `here`, `through_an_agent`, `after_sign_in` or `needs_a_mac`.
+
+## When something fails, in this order
+
+1. **`unknown command`, or a guide that isn't there:** the version is too old, not the sign-in. `videodraft --version` says which one runs, and `capabilities` names another copy on PATH. Run `npx -y videodraft@latest` with the same words behind it, or the update that `capabilities` names.
+2. **`npx` itself fails with `ENOENT` or `EACCES`:** it can't write its cache. Give it a folder of yours: `npm_config_cache="$(mktemp -d)" npx -y videodraft@latest capabilities`.
+3. **Exit code 3:** nobody is signed in here. Use the sign-in of your row above, and wait for the user.
+4. **`not_allowed`, or a project that isn't in the list:** the sign-in works, and the user didn't allow this. Signing in again changes nothing. `videodraft agent about` says what is allowed. Tell the user what is missing and where they can change it. Never take another project instead.
+5. **Exit code 5:** the user has to do something: `videodraft skills show agents`.
+6. **No answer in time** is no failure of the work. Ask again with the same id, and never start it a second time.
+
 ## Command line
 
 Best when there is a shell. Run `videodraft` if it is on PATH. Otherwise `npx -y videodraft@latest` runs it without an install (Node 20 or newer; `-y` skips the npx question, the package is fetched once and kept). For heavy use: `npm install -g videodraft`. No Node and no shell: use the MCP connector. If neither works, tell the user how to install it: https://videodraft.ai/cli.

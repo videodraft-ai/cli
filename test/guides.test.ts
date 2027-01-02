@@ -151,12 +151,14 @@ describe("the guides", () => {
       (m) => m[1]!,
     );
     expect(alone.length).toBeGreaterThan(8);
+    const names = agent.commands.flatMap((command) => [
+      command.name(),
+      ...command.commands.map((one) => `${command.name()} ${one.name()}`),
+    ]);
     for (const option of alone)
       expect(
-        agent.commands.some(
-          (command) =>
-            problemsOf(program, `agent ${command.name()} ${option}`).length ===
-            0,
+        names.some(
+          (name) => problemsOf(program, `agent ${name} ${option}`).length === 0,
         ),
         option,
       ).toBe(true);
