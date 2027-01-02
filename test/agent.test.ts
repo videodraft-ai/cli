@@ -268,6 +268,24 @@ describe("agent start", () => {
     });
   });
 
+  it("sends files along with a message, wherever the chat is", async () => {
+    answers = [started];
+    await run("start", "Read it", "--workspace", "this", "--file", "a.md");
+    await run(
+      "send",
+      "c",
+      "See the report",
+      "--file",
+      "a.md",
+      "--file",
+      "b.md",
+    );
+    expect(asked.map(({ args }) => args.files)).toEqual([
+      [path.resolve("a.md")],
+      [path.resolve("a.md"), path.resolve("b.md")],
+    ]);
+  });
+
   it("starts a chat in a workspace that is there", async () => {
     answers = [started];
     await run("start", "Check it", "--workspace", "w");
@@ -554,7 +572,11 @@ describe("another Mac", () => {
     answers = [{ projects: [film] }, { projects: [{ id: "p", name: "Site" }] }];
     const none = await problem("start", "x", "--on", MAC, "--project", "Ad");
     expect(none.message).toBe(`There is no project "Ad" on ${MAC}.`);
-    expect([none.hint, none.exitCode]).toEqual(["There are: Film", 2]);
+    expect(none.exitCode).toBe(2);
+    // It names what is there, and doesn't say "take that one".
+    expect(none.hint).toBe(
+      "There are: Film. Is it meant to be a new one: `videodraft agent project create`. Don't take another project instead.",
+    );
 
     answers = [{ projects: [film, { ...film, id: "mac:m1:p2" }] }];
     expect(
@@ -815,13 +837,33 @@ describe("stop, archive, delete and computers", () => {
   });
 });
 
+describe("what a chat may", () => {
+  it("make a project, which follows its mode like the rest", async () => {
+    answers = ["The user said no."];
+    expect((await problem("project", "create", "Site")).message).toBe(
+      "The user said no.",
+    );
+    expect(asked.map(({ op }) => op)).toEqual(["ade_create_project"]);
+  });
+
+  it("not bring another chat to the front", async () => {
+    const error = await problem("show", "c");
+    expect([error.exitCode, error.hint]).toEqual([
+      2,
+      "Tell the person which chat it is.",
+    ]);
+    expect(asked).toEqual([]);
+  });
+});
+
 describe("the whole program", () => {
   const program = buildProgram();
   const agent = program.commands.find((c) => c.name() === "agent")!;
 
   it("has them in the help, and every one takes --json", async () => {
     expect(agent.commands.map((c) => c.name())).toEqual([
-      ...["list", "start", "send", "wait", "result", "files"],
+      ...["list", "projects", "project", "start", "send", "queue", "show"],
+      ...["wait", "result", "read", "search", "answer", "changes", "files"],
       ...["stop", "archive", "delete", "computers", "computer"],
       ...["models", "about"],
       ...["login", "logout"],
@@ -830,10 +872,17 @@ describe("the whole program", () => {
     answers = [{ computers: [], chats: [], files: [], status: "copied" }];
     for (const args of [
       ["list"],
+      ["projects"],
+      ["project", "create", "x"],
       ["start", "x"],
       ["send", "c", "x"],
+      ["queue", "c"],
+      ["models"],
+      ["about"],
       ["wait", "c"],
       ["result", "c"],
+      ["read", "c"],
+      ["search", "x"],
       ["files", "w"],
       ["stop", "c"],
       ["archive", "w"],
@@ -847,6 +896,9 @@ describe("the whole program", () => {
   it("is in the registry", () => {
     const known = CATALOG.flatMap((entry) => entry.commands);
     for (const command of agent.commands)
-      expect(known).toContain(`agent ${command.name()}`);
+      for (const one of command.commands.length > 0
+        ? command.commands.map((c) => `${command.name()} ${c.name()}`)
+        : [command.name()])
+        expect(known).toContain(`agent ${one}`);
   });
 });

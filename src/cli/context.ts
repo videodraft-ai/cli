@@ -30,6 +30,8 @@ export interface CommandContext {
   flags: GlobalFlags;
   baseUrl: string;
   profileName?: string;
+  /** Where the sign-in comes from. */
+  signIn?: "flag" | "env" | "profile" | "assistant";
   /** The connection-session store the client replays Mcp-Session-Id from (absent when disabled). */
   session?: ConnectionSessionStore;
   intervalMs: number;
@@ -151,6 +153,7 @@ export function buildContext(command: Command): CommandContext {
     flags,
     baseUrl: auth.baseUrl,
     profileName: auth.profileName,
+    signIn: auth.source,
     session,
     intervalMs: parseDuration(flags.waitInterval, 3_000),
     timeoutMs: parseDuration(flags.waitTimeout, 600_000),

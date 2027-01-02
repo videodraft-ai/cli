@@ -116,7 +116,7 @@ beforeEach(async () => {
     const { url = "", headers } = request;
     if (request.method === "PUT") sent.push({ headers, bytes: body });
     const isFile = url.includes(LINK);
-    if (!isFile) expect(url).toMatch(/^\/v1\/assistant\/[a-z]+$/);
+    if (!isFile) expect(url).toMatch(/^\/v1\/assistant\/[a-zA-Z]+$/);
     const method = isFile ? request.method!.toLowerCase() : url.split("/")[3]!;
     if (!isFile)
       asked.push({
@@ -557,8 +557,6 @@ describe.skipIf(isWindows)("with both sign-ins", () => {
 
   it("names the sign-in that a command needs", async () => {
     for (const args of [
-      ["about"],
-      ["models"],
       ["list", "--mine"],
       ["start", "x", "--then-sleep"],
     ]) {
@@ -690,6 +688,357 @@ describe("the commands", () => {
       ...{ reason: code, request_id: asked[0]!.body.requestId },
     });
     expect(asked).toHaveLength(1);
+  });
+});
+
+describe("the person's work", () => {
+  beforeEach(() => signIn());
+  const id = expect.stringMatching(/^[\w-]{8,100}$/);
+  const pr = {
+    ...{ number: 12, url: "https://github.com/a/b/pull/12", title: "Login" },
+    ...{ base: "main", state: "open" },
+    checks: { passed: 3, running: 0, failed: ["lint"] },
+  };
+  const git = {
+    ...{ repo: "a/b", branch: "login", base: "main" },
+    ...{ uncommitted: 1, unpushed: 0, ahead: 2, pr },
+  };
+  const approval = {
+    ...{ id: "k1", kind: "permission", text: "Run a command" },
+    ...{ tool: "Bash", input: "git push", takes: ["allow", "deny"] },
+  };
+
+  it("is asked for as it was said", async () => {
+    answers = {
+      projects: [
+        [200, { projects: [{ id: "p1", name: "Harbor", source: "github" }] }],
+      ],
+    };
+    for (const [args, method, body] of [
+      [["read", "c"], "read", { chatId: "c" }],
+      [
+        ["read", "c", "--oldest", "--cursor", "10", "--max-chars", "20000"],
+        "read",
+        {
+          ...{ chatId: "c", direction: "oldest", cursor: "10" },
+          maxChars: 20_000,
+        },
+      ],
+      [
+        ["search", "login", "redirect", "--project", "harbor", "--days", "9"],
+        "search",
+        { query: "login redirect", projectId: "p1", sinceDays: 9 },
+      ],
+      [
+        ["search", "x", "--on", "Mac mini"],
+        "search",
+        { query: "x", on: "Mac mini" },
+      ],
+      [["queue", "c", "--resume"], "queue", { chatId: "c", action: "resume" }],
+      [
+        ["answer", "c", "k1", "--allow"],
+        "answer",
+        { chatId: "c", askId: "k1", decision: "allow", requestId: id },
+      ],
+      [
+        ["answer", "c", "k1", "--deny", "--text", "Not on main"],
+        "answer",
+        {
+          ...{ chatId: "c", askId: "k1", requestId: id },
+          ...{ decision: "deny", text: "Not on main" },
+        },
+      ],
+      [
+        [
+          "answer",
+          "c",
+          "k1",
+          "--answer",
+          "a=b=c",
+          ...["--answer", "d=1"],
+          ...["--answer", "d=2"],
+        ],
+        "answer",
+        {
+          ...{ chatId: "c", askId: "k1", requestId: id },
+          answers: { a: "b=c", d: ["1", "2"] },
+        },
+      ],
+      [
+        ["project", "create", "--repo", "a/b", "--on", "cloud"],
+        "newProject",
+        { repo: "a/b", on: "cloud", requestId: id },
+      ],
+    ] as Array<[string[], string, object]>) {
+      await json(...args);
+      expect(asked.at(-1), args.join(" ")).toMatchObject({ method });
+      expect(asked.at(-1)!.body, args.join(" ")).toEqual(body);
+    }
+  });
+
+  it("refuses what makes no sense before it asks", async () => {
+    for (const args of [
+      ["answer", "c", "k1"],
+      ["answer", "c", "k1", "--allow", "--deny"],
+      ["answer", "c", "k1", "--answer", "no key"],
+      ["answer", "c", "k1", "--text", " "],
+      ["read", "c", "--limit", "few"],
+      ["search", " "],
+      ["search", "x", "--on", "here"],
+      ["queue", "c", "--resume", "--read", "q"],
+      ["project", "create"],
+    ])
+      expect((await problem(...args)).exitCode, args.join(" ")).toBe(2);
+    expect(asked).toEqual([]);
+  });
+
+  it("shows a project with its branches, pull requests and chats", async () => {
+    const workspace = {
+      ...{ id: "w1", name: "Login page", state: "ready", computer: "on" },
+      ...{ on: "cloud", chatCount: 1, git },
+    };
+    const chat = { id: "c1", title: "Fix login", workspaceName: "Login page" };
+    answers = {
+      projects: [[200, { projects: [{ id: "p1", name: "Harbor" }] }]],
+      project: [
+        [
+          200,
+          {
+            project: {
+              ...{ id: "p1", name: "Harbor", source: "github" },
+              ...{ repos: ["a/b", "a/site"], workspaceCount: 4 },
+            },
+            ...{ workspaces: [workspace], more: 3, archived: 2 },
+            waiting: [{ ...chat, needs: "answer", runStatus: "idle" }],
+            working: [{ ...chat, id: "c2", runStatus: "working" }],
+            recent: [],
+          },
+        ],
+      ],
+    };
+    const text = await run("project", "show", "harbor");
+    expect(asked.at(-1)!.body).toEqual({ projectId: "p1" });
+    for (const part of [
+      ...["a/b, a/site", "4, and 2 archived"],
+      "1 file not committed, 2 commits ahead of main",
+      "#12 open, 3 checks passed, failed: lint",
+      ...["needs an answer", "working", "c2"],
+    ])
+      expect(text).toContain(part);
+    expect(shown()).toContain("3 more workspaces");
+  });
+
+  it("shows what a workspace changed, and one file of it", async () => {
+    const files = [
+      { path: "src/a.ts", status: "modified", added: 4, removed: 1 },
+    ];
+    const its = { workspaceId: "w", on: "cloud", files, git };
+    answers = {
+      changes: [
+        [200, its],
+        [200, { ...its, diff: "+new line" }],
+      ],
+    };
+    const text = await run("changes", "w");
+    expect(text).toMatch(/M\s+src\/a\.ts\s+4\s+1/);
+    expect(text).toContain("https://github.com/a/b/pull/12");
+    expect(await run("changes", "w", "src/a.ts")).toBe("+new line\n");
+    expect(asked.map(({ body }) => body)).toEqual([
+      { workspaceId: "w" },
+      { workspaceId: "w", path: "src/a.ts" },
+    ]);
+  });
+
+  it("says what waits in a chat, and how to answer each", async () => {
+    const question = { key: "q0", question: "Which color?" };
+    const options = [{ label: "Red" }, { label: "Blue" }];
+    const asks = [
+      approval,
+      {
+        ...{ id: "k2", kind: "question", text: "Which color?" },
+        questions: [{ ...question, options }],
+        takes: ["answers", "deny"],
+      },
+      {
+        ...{ id: "k3", kind: "form", text: "Site: Set it up" },
+        fields: [
+          { key: "name", type: "string", required: true },
+          { key: "plan", type: "string", choices: ["a", "b"] },
+        ],
+        takes: ["answers", "deny"],
+      },
+      {
+        ...{
+          id: "k4",
+          kind: "spend",
+          text: "Delete the film",
+          takes: ["deny"],
+        },
+        note: "It deletes something for good, so only its person can allow it.",
+      },
+    ];
+    answers = { task: [task("needs-you", { asks, link: "https://x.test/c" })] };
+    await run("result", "t");
+    const text = shown();
+    expect(text).toContain("Waits for an answer (Trailer, cloud)");
+    for (const part of [
+      "Bash: git push",
+      "videodraft agent answer c k1 --allow   or --deny",
+      "q0: Which color? (Red | Blue)",
+      'videodraft agent answer c k2 --text "<answer>"   or --deny',
+      "plan: string (a | b), optional",
+      'c k3 --answer name="<answer>" --answer plan="<answer>"   or --deny',
+      "only its person can allow it.\n  videodraft agent answer c k4 --deny\n",
+      "Or the person answers here: https://x.test/c",
+    ])
+      expect(text).toContain(part);
+    expect(process.exitCode).toBe(5);
+  });
+
+  it("shows a chat as it was said, with what waits there", async () => {
+    answers = {
+      read: [
+        [
+          200,
+          {
+            ...{ chatId: "mac:m:c", title: "Login", workspaceName: "Trailer" },
+            ...{ on: "Mac mini", runStatus: "waiting", totalTurns: 2 },
+            turns: [
+              {
+                ...{ index: 1, startedAt: "2026-09-21T10:00:00.000Z" },
+                ...{ user: "Push it", assistant: "", running: true },
+                ...{ from: "Grok Bot", truncated: false },
+              },
+            ],
+            ...{ nextCursor: null, truncated: false, asks: [approval] },
+          },
+        ],
+      ],
+    };
+    const text = await run("read", "mac:m:c");
+    expect(text).toContain("#1  Grok Bot");
+    expect(text).toContain("Push it\n");
+    expect(shown()).toContain("Login (Trailer, Mac mini)");
+    expect(shown()).toContain("videodraft agent answer mac:m:c k1 --allow");
+  });
+
+  it("says what came of an answer, and never gives it twice", async () => {
+    answers = {
+      answer: [
+        "hang up",
+        [200, { chatId: "c", askId: "k1", status: "allowed" }],
+      ],
+    };
+    expect(await run("answer", "c", "k1", "--allow")).toBe("Allowed.\n");
+    expect(asked[1]!.body).toEqual(asked[0]!.body);
+    answers = {
+      answer: [
+        no(
+          ...([409, "needs_person"] as const),
+          "Only its person can allow this. You can say no to it.",
+        ),
+      ],
+    };
+    expect((await problem("answer", "c", "k1", "--allow")).exitCode).toBe(5);
+    answers = {
+      answer: [
+        no(
+          ...([400, "invalid"] as const),
+          "This needs a yes or a no: `decision` is allow or deny.",
+        ),
+      ],
+    };
+    expect((await problem("answer", "c", "k1", "--text", "ok")).message).toBe(
+      "This needs a yes or a no: `--allow` or `--deny`.",
+    );
+  });
+});
+
+describe("a project of its own", () => {
+  beforeEach(() => signIn());
+
+  it("is made once, where it was said", async () => {
+    answers = {
+      newProject: [
+        "hang up",
+        [
+          200,
+          {
+            ...{ status: "created", projectId: "p9", projectName: "Launch" },
+            on: "cloud",
+          },
+        ],
+      ],
+    };
+    expect(await run("project", "create", "Launch", "--on", "cloud")).toContain(
+      "Launch (cloud)",
+    );
+    expect(shown()).toContain("--project p9 --on cloud");
+    expect(methods()).toEqual(["newProject", "newProject"]);
+    const id = expect.stringMatching(/^[\w-]{8,100}$/);
+    expect(asked[0]!.body).toEqual({
+      ...{ name: "Launch", on: "cloud", requestId: id },
+    });
+    expect(asked[1]!.body).toEqual(asked[0]!.body);
+  });
+
+  it("is refused when its person picked the projects, with what helps", async () => {
+    answers = {
+      newProject: [
+        no(
+          403,
+          "not_allowed",
+          "You work only in the projects that your person picked.",
+        ),
+      ],
+    };
+    const error = await problem("project", "create", "Launch");
+    // Not 3: signing in again would change nothing.
+    expect([error.exitCode, error.data]).toMatchObject([
+      1,
+      { reason: "not_allowed" },
+    ]);
+    expect(error.hint).toContain("Only its person can change that");
+    expect(error.hint).toContain("`videodraft agent about`");
+    expect(asked).toHaveLength(1);
+  });
+
+  it("is never taken from this computer's name", async () => {
+    expect(
+      (await problem("project", "create", "Launch", "--on", "here")).exitCode,
+    ).toBe(2);
+    expect(asked).toEqual([]);
+  });
+});
+
+describe("messages that wait", () => {
+  beforeEach(() => signIn());
+
+  it("are listed, read and taken back, and not changed", async () => {
+    answers = {
+      queue: [
+        [
+          200,
+          {
+            chatId: "c",
+            messages: [{ queuedId: "q1", position: 1, preview: "Then tests" }],
+            others: 0,
+          },
+        ],
+      ],
+    };
+    expect(await run("queue", "c")).toContain("Then tests");
+    answers = { queue: [[200, { queuedId: "q1", status: "deleted" }]] };
+    await run("queue", "c", "--remove", "q1");
+    expect(asked.map(({ body }) => body)).toEqual([
+      { chatId: "c", action: "list" },
+      { chatId: "c", action: "delete", queuedId: "q1" },
+    ]);
+    const error = await problem("queue", "c", "--edit", "q1", "--text", "x");
+    expect(error.exitCode).toBe(2);
+    expect(error.hint).toContain("--remove");
+    expect((await problem("show", "c")).exitCode).toBe(2);
+    expect(asked).toHaveLength(2);
   });
 });
 
@@ -869,7 +1218,9 @@ describe("the person's Macs", () => {
       'There is no project "other" on Mac mini.',
       2,
     ]);
-    expect(hint).toBe(`There are: app, site (m2). ${missing}`);
+    expect(hint).toBe(
+      `There are: app, site (m2). ${missing} Is it meant to be a new one: \`videodraft agent project create\`. Don't take another project instead.`,
+    );
     expect(
       (await problem("start", "x", "--project", "other", "--on", "cloud"))
         .message,
@@ -1017,6 +1368,31 @@ describe("agent wait", () => {
     }
     await run("wait", "t");
     expect(shown()).toContain("Needs the person (Trailer, cloud)");
+  });
+
+  it("names the chat that waits and the address where the person answers", async () => {
+    const link = "https://app.videodraft.ai/agent?chat=c";
+    answers = {
+      task: [
+        task("needs-you", {
+          ...{ why: "approval", chatTitle: "Cut it", link },
+          detail: "It waits for an approval.",
+        }),
+      ],
+    };
+    await run("wait", "t");
+    expect(shown()).toContain('Needs the person ("Cut it", Trailer, cloud)');
+    expect(shown()).toContain(`The person answers here: ${link}`);
+    answers.task = [
+      task("needs-you", { why: "approval", on: "Mac mini", link }),
+    ];
+    await run("wait", "t");
+    expect(shown()).toContain(
+      `The person answers in the app on Mac mini, or here: ${link}`,
+    );
+    // Nothing here could say yes instead.
+    expect(shown()).not.toContain("agent show");
+    expect(process.exitCode).toBe(5);
   });
 
   it("waits no longer than it was told, also in one call", async () => {

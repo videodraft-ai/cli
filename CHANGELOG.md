@@ -3,7 +3,47 @@
 All notable changes to the `videodraft` CLI. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
-## [Unreleased]
+## [0.59.0] - 2027-01-02
+
+### Added
+
+- `videodraft agent projects` lists the projects that work can go into, and
+  `videodraft agent project create <name>` makes a new empty one, in the cloud or on a Mac. A
+  project that doesn't exist is never taken for another one: the answer says what there is.
+- `videodraft agent project create --repo <owner/name>` makes a project with a GitHub repository. An
+  assistant whose person picked its projects can make one, too: it is added to them.
+- `videodraft agent project show <project>` says how a project is doing: its repositories, the
+  workspaces used last with branch and pull request, and the chats that work or wait.
+- `videodraft agent read <chat>` reads a whole chat, page by page, and `videodraft agent search` finds
+  the chats where something was said or decided.
+- `videodraft agent changes <workspace>` shows what came out of the work: the changed files, the
+  branch, and the pull request with its checks.
+- `videodraft agent answer <chat> <ask>` answers a question, a form, a plan or an approval that waits
+  in a chat. What deletes something for good only its person can allow. `agent wait`, `agent
+  result` and `agent read` show what waits, with the command that answers it.
+- `videodraft agent queue <chat>` shows what waits in a chat, and takes your own messages back.
+  `--resume` goes on with a queue that is on hold.
+- `videodraft agent show <chat>` brings a chat to the front in the app on this Mac, like one
+  that waits for your approval. It answers nothing there.
+- `--file` on `agent start` and `agent send` also works for agents on the same Mac, when you ask
+  from a terminal: the agent gets a copy in its workspace. It needs the next version of the
+  Mac app.
+- `videodraft doctor` checks the version and the three sign-ins (media, agents, the app on this
+  Mac), says what each one may do, and gives one command for what is missing.
+
+### Changed
+
+- The guides tell agents to keep a message short: reports, logs and notes go along as files, and
+  limits such as "don't publish" stay in the message.
+- `videodraft find` puts the command for the whole task first, and asks when two would fit.
+- A wait that runs out of time says that the task goes on, and how to go on waiting for it.
+- A task that waits for the person's approval on a Mac says where they give it, with the
+  address for a phone or another computer.
+
+### Fixed
+
+- An answer that was cut off because the app was closed no longer counts as still at work.
+- `agent list`, `agent result` and `agent wait` agree about a chat that is at work.
 
 ## [0.58.0] - 2027-01-02
 

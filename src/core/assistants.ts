@@ -69,9 +69,16 @@ export interface AssistantProject {
   name: string;
   source: string;
   repo?: string;
+  /** All repositories that it begins with (`owner/name`). Missing: none, or an older server. */
+  repos?: string[];
   /** Missing: in the cloud. Else the name of the Mac that it is on. */
   on?: string;
   workspaceCount: number;
+  /** When something last happened in a chat there. */
+  lastActivity?: string;
+  /** How many of its chats work right now, and how many wait for an answer. */
+  working?: number;
+  waiting?: number;
 }
 
 export interface AssistantModel {
@@ -112,6 +119,8 @@ export interface AssistantChat {
   on: string;
   provider: string;
   model: string;
+  /** Missing: a server from before 2027. */
+  effort?: string;
   permission: ApprovalMode;
   runStatus: string;
   queuedCount: number;
@@ -140,11 +149,101 @@ export type TaskNeed =
   | "github-sign-in"
   | "credits";
 
+/** A card that waits in a chat, as whoever may read sees it. `answer` takes its `id`. */
+export interface AssistantAsk {
+  id: string;
+  kind: "permission" | "question" | "form" | "plan" | "spend";
+  /** What it asks, in words. */
+  text: string;
+  /** Of what needs approval: the tool, and what it is given, as far as it fits. */
+  tool?: string;
+  input?: string;
+  credits?: number;
+  /** `key` is the name of its answer in `answers`. Own words are always fine. */
+  questions?: Array<{
+    key: string;
+    question: string;
+    multiSelect?: true;
+    options: Array<{ label: string; description?: string }>;
+  }>;
+  /** Of a form: its fields, by what they are called in `answers`. */
+  fields?: Array<{
+    key: string;
+    title?: string;
+    type: string;
+    required?: true;
+    choices?: string[];
+  }>;
+  plan?: string;
+  /** What `answer` can say. Without `allow` and `answers` only its person can say yes, and
+   * `note` says why. */
+  takes: Array<"allow" | "deny" | "answers">;
+  note?: string;
+}
+
+/** One answer in a chat, and what it was for. What its tools said is never here. */
+export interface AssistantTurn {
+  index: number;
+  startedAt: string;
+  /** Who wrote the message, when that wasn't the person. */
+  from?: string;
+  user: string;
+  assistant: string;
+  /** Something was left out of the two. */
+  truncated: boolean;
+  running?: true;
+  interrupted?: true;
+  outcome?: "error" | "cancelled";
+  error?: string;
+}
+
+/** A chat in which the words were found. */
+export interface AssistantHit {
+  chatId: string;
+  chatTitle: string;
+  workspaceId: string;
+  workspaceName: string;
+  projectId: string | null;
+  on: string;
+  updatedAt: string;
+  /** `turnIndex`: as in `read`. None: the words are in the name of the chat or workspace. */
+  snippets: Array<{ turnIndex: number; snippet: string }>;
+}
+
+/** What GitHub knows of a branch. */
+export interface AssistantPullRequest {
+  number: number;
+  url: string;
+  title: string;
+  /** The branch it goes into. */
+  base: string;
+  state: "open" | "draft" | "merged" | "closed";
+  checks: { passed: number; running: number; failed: string[] };
+}
+
+/** The branch of a workspace, looked at just now. Nothing of it: its computer is off. */
+export interface AssistantBranch {
+  /** `owner/name` at GitHub. */
+  repo: string | null;
+  branch: string | null;
+  base: string | null;
+  /** Files that aren't committed, commits that aren't at GitHub, and those that `base` doesn't
+   * have. */
+  uncommitted: number;
+  unpushed: number;
+  ahead: number;
+  pr: AssistantPullRequest | null;
+  /** Why nobody can say whether there is a pull request. */
+  note?: string;
+}
+
 /** One message of the assistant, and the answer to it. */
 export interface AssistantTask {
   /** Missing: a chat that it gave nothing. */
   taskId?: string;
   chatId: string;
+  /** How its person finds the chat. */
+  chatTitle?: string;
   workspaceId: string;
   workspaceName: string;
   on: string;
@@ -155,7 +254,20 @@ export interface AssistantTask {
   /** The agent's last words, once it is over or needs its person. Only for who may read. */
   answer?: string;
   truncated?: true;
+  /** The cards that wait there. Only for who may read. `answer` answers them. */
+  asks?: AssistantAsk[];
+  /** While something waits for an answer: the page where its person gives it, for a chat on
+   * their Mac, too. It opens only for them. */
+  link?: string;
   at: number;
+}
+
+/** A message of the assistant that waits for the end of the running answer. `queuedId` is its
+ * `taskId`. */
+export interface AssistantQueued {
+  queuedId: string;
+  position: number;
+  preview: string;
 }
 
 export interface AssistantStarted {
@@ -229,6 +341,40 @@ export interface AssistantMethods {
     in: { on?: string };
     out: { projects: AssistantProject[]; note?: string };
   };
+  /** All about one project: its repositories, the workspaces used last with their branches and
+   * pull requests, and the chats that work, wait for an answer or were used last. Of a computer
+   * that is off nobody asks. */
+  project: {
+    in: { projectId: string };
+    out: {
+      project: AssistantProject;
+      workspaces: Array<AssistantWorkspace & { git?: AssistantBranch }>;
+      /** So many more, and so many archived ones. */
+      more: number;
+      archived: number;
+      /** What works, what waits for an answer, and what was used last besides. */
+      working: AssistantChat[];
+      waiting: AssistantChat[];
+      recent: AssistantChat[];
+      note?: string;
+    };
+  };
+  /** An empty project, or one with a repository at GitHub (`repo`: `owner/name` or its link).
+   * Nothing that is there is ever taken in its place: the same name or repository is refused,
+   * with the id of that one. Where its person picked the projects, the new one is added to
+   * them. `on`: `cloud` or one of its Macs, needed when it has more than one place. `name` may
+   * be missing with `repo`. */
+  newProject: {
+    in: Once & { name?: string; repo?: string; on?: string };
+    out: {
+      projectId: string;
+      projectName: string;
+      on: string;
+      status: "created";
+      requestId: string;
+      note: string;
+    };
+  };
   models: {
     in: { on?: string; workspaceId?: string };
     out: { models: AssistantModel[]; note?: string };
@@ -258,9 +404,68 @@ export interface AssistantMethods {
     };
     out: { chats: AssistantChat[]; nextCursor: string | null; note?: string };
   };
+  /** What was said in a chat, in pages, the newest first. `cursor`: the `nextCursor` of the page
+   * before. `maxChars`: of the whole page, at most 30,000. */
+  read: {
+    in: {
+      chatId: string;
+      cursor?: string;
+      direction?: "newest" | "oldest";
+      limit?: number;
+      maxChars?: number;
+    };
+    out: {
+      chatId: string;
+      title: string;
+      workspaceId: string;
+      workspaceName?: string;
+      on: string;
+      runStatus: string;
+      updatedAt?: string;
+      totalTurns: number;
+      turns: AssistantTurn[];
+      nextCursor: string | null;
+      truncated: boolean;
+      asks?: AssistantAsk[];
+    };
+  };
+  /** Looks for words in all chats that it sees, also in those on its Macs. */
+  search: {
+    in: {
+      query: string;
+      on?: string;
+      projectId?: string;
+      workspaceId?: string;
+      sinceDays?: number;
+      limit?: number;
+    };
+    out: { hits: AssistantHit[]; note?: string };
+  };
   /** `id`: a task's, or a chat's for the last one that it got. `waitMs`: it answers when
    * the task is over or needs its person, or after so long. */
   task: { in: { id: string; waitMs?: number }; out: AssistantTask };
+  /** What a workspace has changed since its branch began, committed or not, and its pull
+   * request. With `path`, the changes in that file. Never turns a computer on. */
+  changes: {
+    in: { workspaceId: string; path?: string };
+    out: {
+      workspaceId: string;
+      on: string;
+      files: Array<{
+        path: string;
+        status: "added" | "modified" | "deleted" | "renamed";
+        added: number;
+        removed: number;
+      }>;
+      /** So many more files. */
+      left?: number;
+      path?: string;
+      diff?: string;
+      truncated?: true;
+      git: AssistantBranch | null;
+      note?: string;
+    };
+  };
   /** Never turns a computer on. `asOf`: when what is told was saved. */
   files: {
     in: { workspaceId: string; path?: string };
@@ -326,6 +531,49 @@ export interface AssistantMethods {
       files?: string[];
     };
     out: AssistantStarted;
+  };
+  /** Answers a card that waits in a chat (`asks`), for its person, wherever it may write.
+   * `decision` is for what needs approval, for a plan, and to say no. `text` answers a single
+   * question, or says why not. `answers` has an answer for each `key`. What deletes something
+   * for good or asks for a secret is its person's alone. */
+  answer: {
+    in: Once & {
+      chatId: string;
+      askId: string;
+      decision?: "allow" | "deny";
+      text?: string;
+      answers?: Record<string, unknown>;
+    };
+    out: {
+      chatId: string;
+      askId: string;
+      status: "answered" | "allowed" | "denied";
+      note?: string;
+    };
+  };
+  /** Its own messages that wait in a chat. `read` and `delete` are for one of them. What
+   * others have waiting there is only a number. `resume`: a queue that is on hold goes on, with
+   * all that waits there. */
+  queue: {
+    in: {
+      chatId: string;
+      action?: "list" | "read" | "delete" | "resume";
+      queuedId?: string;
+    };
+    out: {
+      chatId: string;
+      chatTitle: string;
+      /** For `list`. */
+      messages?: AssistantQueued[];
+      others?: number;
+      /** Nothing of it begins until somebody goes on with the queue. */
+      paused?: boolean;
+      /** For `read` and `delete`. */
+      queuedId?: string;
+      message?: string;
+      status?: "deleted" | "resumed" | "going";
+      note?: string;
+    };
   };
   /** In a chat of its person only what it has asked for itself. */
   stop: {

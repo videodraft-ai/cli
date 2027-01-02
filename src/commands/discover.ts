@@ -25,6 +25,7 @@ import {
   costOf,
   entriesFor,
   findByTask,
+  questionFor,
   groupByName,
   type CatalogEntry,
   type ToolGroup,
@@ -32,6 +33,15 @@ import {
 import { AuthError, CliError, EXIT, UsageError } from "../core/errors.js";
 import { getProfile } from "../core/config.js";
 import { hasCloudKey } from "../core/agent-server.js";
+import {
+  editorNow,
+  onPath,
+  signInOfApp,
+  signInOfCloud,
+  thisCommand,
+  thisMachine,
+  type SignIn,
+} from "../core/connection.js";
 import { MEDIA_OFF } from "../core/media-key.js";
 import { appFolder, canAskApp, isInChat } from "../core/mac-app.js";
 import { VERSION } from "../version.js";
@@ -192,23 +202,6 @@ function printDetail(
   if (detail.skill) line(`More: ${detail.skill}`);
 }
 
-/** Is this program on PATH? */
-function onPath(name: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  const ends =
-    process.platform === "win32"
-      ? (env.PATHEXT ?? ".EXE;.CMD").split(";").concat("")
-      : [""];
-  return (env.PATH ?? "").split(path.delimiter).some((dir) =>
-    ends.some((end) => {
-      try {
-        return dir !== "" && fs.statSync(path.join(dir, name + end)).isFile();
-      } catch {
-        return false;
-      }
-    }),
-  );
-}
-
 type Access = "full" | "drive" | "agents" | "none" | "unknown";
 
 /** What the parts that depend on this computer can do. */
@@ -225,6 +218,7 @@ export function localParts(env: NodeJS.ProcessEnv = process.env) {
   const app = canAskApp(env);
   const agents = app || (!isInChat(env) && hasCloudKey());
   return {
+    editorCommand: editor || undefined,
     app: {
       works: insideApp,
       note: insideApp
@@ -257,6 +251,20 @@ export function localParts(env: NodeJS.ProcessEnv = process.env) {
   };
 }
 
+/** Why a command that fits can't run from here, and who can run it instead. */
+function notHere(
+  hit: { command: string },
+  here: ReturnType<typeof localParts>,
+): string | undefined {
+  if (/^videodraft skills show editor$/.test(hit.command) && !here.editor.works)
+    return here.agents.works
+      ? 'There is no editor on this computer. An agent on the Mac with the project can do it: videodraft agent start "<task, with the exact path>" --on <Mac> --project <id>'
+      : "There is no editor on this computer. It comes with VideoDraft for Mac.";
+  if (/^videodraft agent /.test(hit.command) && !here.agents.works)
+    return here.agents.note;
+  return undefined;
+}
+
 export function registerDiscoverCommands(program: Command): void {
   program
     .command("find <task...>")
@@ -271,15 +279,30 @@ export function registerDiscoverCommands(program: Command): void {
       if (!Number.isInteger(limit) || limit < 1 || limit > 20)
         throw new UsageError("--limit must be a whole number from 1 to 20.");
       const query = task.join(" ");
-      const found = findByTask(CATALOG_DATA, query, { limit });
+      const ask = questionFor(query);
+      const here = localParts();
+      const found = findByTask(CATALOG_DATA, query, { limit }).map(
+        ({ score: _score, ...hit }) => ({ ...hit, here: notHere(hit, here) }),
+      );
       emit(
         ctx.out,
         {
           task: query,
-          found: found.map(({ score: _score, ...hit }) => hit),
+          ...(ask ? { ask } : {}),
+          found,
           ...(found.length === 0 ? { next: "videodraft tools groups" } : {}),
         },
         (o) => {
+          if (ask) {
+            line(ask.question);
+            for (const answer of ask.answers) {
+              line(`\n${fmt.bold(o, answer.title)}`);
+              line(`  ${answer.command}`);
+              line(`  ${answer.note}`);
+            }
+            note(o, fmt.dim(o, "\nNothing was run."));
+            return;
+          }
           if (found.length === 0) {
             line("Nothing fits those words. The groups are:\n");
             line(groupsText());
@@ -292,6 +315,7 @@ export function registerDiscoverCommands(program: Command): void {
             if (hit.spends) line(`  ${costLine(hit.price)}`);
             if (hit.note) line(`  ${hit.note}`);
             else if (hit.destructive) line(`  Careful: ${hit.summary}`);
+            if (hit.here) line(`  ${hit.here}`);
           });
           note(
             o,
@@ -412,10 +436,11 @@ export function registerDiscoverCommands(program: Command): void {
 
   program
     .command("capabilities")
+    .alias("doctor")
     .description(
-      "What works here: this version, this sign-in's rights, the editor, creative apps and agents",
+      "What works here and why not: this version and the one on PATH, who is signed in to what, which projects and places, the app, the editor and creative apps. It only looks: nothing starts and nothing is spent",
     )
-    .option("--offline", "don't ask the server who is signed in")
+    .option("--offline", "ask nobody: not the server, the app or the editor")
     .action(async function (this: Command) {
       const ctx = buildContext(this);
       const opts = this.opts<{ offline?: boolean }>();
@@ -452,12 +477,55 @@ export function registerDiscoverCommands(program: Command): void {
         }
       }
 
-      const local = localParts();
-      const update = ctx.out.json ? await newerVersion() : null;
+      const { editorCommand, ...local } = localParts();
+      const offline: SignIn = { works: null, note: "Not asked (--offline)." };
+      const [update, app, cloud, editor] = await Promise.all([
+        ctx.out.json && !opts.offline ? newerVersion() : null,
+        opts.offline ? offline : signInOfApp(),
+        opts.offline ? offline : signInOfCloud(),
+        opts.offline || !editorCommand ? undefined : editorNow(editorCommand),
+      ]);
+      const media: SignIn = {
+        works: access === "unknown" ? null : access === "full",
+        // A key that was refused is nobody's.
+        ...(ctx.signIn && access !== "none"
+          ? { as: HOW_SIGNED_IN[ctx.signIn] }
+          : {}),
+        ...(access === "none"
+          ? {
+              note: "Nobody is signed in.",
+              next: isInChat() ? IN_THE_APP : "videodraft login",
+            }
+          : access === "drive"
+            ? { note: "This key is for Drive only." }
+            : access === "agents"
+              ? { note: only }
+              : problem
+                ? { note: problem }
+                : opts.offline
+                  ? { note: offline.note }
+                  : {}),
+      };
+      const hasAgents = local.agents.works;
+      // The editor and creative apps are on Macs. An agent reaches those that it may use.
+      const macs: string[] = [
+        ...(app.details?.places?.macs ?? []),
+        ...(cloud.details?.places ?? []).filter((one: string) =>
+          one.startsWith("mac:"),
+        ),
+      ];
+      const onMac = (isHere: boolean) =>
+        isHere
+          ? "here"
+          : app.works || macs.length > 0
+            ? "through_an_agent"
+            : "needs_a_mac";
       const groups = TOOL_GROUPS.map((group) => {
         const rights =
           access === "none" && group.id !== "account"
-            ? "Sign in first: videodraft login."
+            ? isInChat()
+              ? "Nobody is signed in to the app."
+              : "Sign in first: videodraft login."
             : access === "drive" && group.id !== "drive"
               ? "This key can only use Drive."
               : access === "agents" && group.id !== "account"
@@ -470,7 +538,14 @@ export function registerDiscoverCommands(program: Command): void {
           id: group.id,
           title: group.title,
           works: why ? false : access === "unknown" && !agents ? null : true,
-          ...(why ? { note: why } : {}),
+          // What makes media works for every agent of this person, too.
+          ...(why
+            ? {
+                note: why,
+                how:
+                  hasAgents && !agents ? "through_an_agent" : "after_sign_in",
+              }
+            : {}),
           skill: `videodraft skills show ${group.skill}`,
         };
       });
@@ -478,34 +553,64 @@ export function registerDiscoverCommands(program: Command): void {
         version: VERSION,
         // Without --json it is said below, as after every guide.
         ...(update ? { update } : {}),
+        command: thisCommand(),
+        machine: thisMachine(),
         server: ctx.baseUrl,
+        // Three that are easily taken for each other. Agents need `app` or `cloud`.
+        sign_ins: { media, app, cloud },
+        // Of these it is `media` alone.
         signed_in: access === "unknown" ? null : access !== "none",
         access,
         ...(account ? { account } : {}),
         ...(problem ? { problem } : {}),
         ...(only ? { note: only } : {}),
         groups,
-        here: local,
+        here: {
+          ...local,
+          editor: {
+            ...local.editor,
+            how: onMac(local.editor.works),
+            ...(editor ? { now: editor } : {}),
+          },
+          creative_apps: {
+            ...local.creative_apps,
+            how: onMac(local.creative_apps.works),
+          },
+        },
         spending:
           "Generation and Cloud GPUs spend credits. Look at the price first: --estimate, videodraft costs, videodraft render prices.",
         never:
           "No key can buy credits, change a plan, delete Drive files for good, or share.",
       };
       emit(ctx.out, result, (o) => {
-        line(`VideoDraft CLI ${VERSION}`);
+        line(`VideoDraft CLI ${VERSION} on ${result.machine.name}`);
+        if (result.command.on_path) line(result.command.on_path.note);
+        line("");
         line(
           access === "none"
-            ? "Not signed in. Run: videodraft login"
+            ? `no   Media sign-in: nobody is signed in. ${isInChat() ? IN_THE_APP : "Run: videodraft login"}`
             : access === "drive"
-              ? "Signed in with a key for Drive only."
+              ? "yes  Media sign-in: a key for Drive only."
               : access === "agents"
-                ? only!
+                ? `no   Media sign-in: ${only}`
                 : access === "full"
-                  ? `Signed in${account?.email ? ` as ${account.email}` : ""}.`
+                  ? `yes  Media sign-in${account?.email ? `: ${account.email}` : ""}${media.as ? ` (${media.as})` : ""}`
                   : problem
-                    ? `Could not ask the server: ${problem}`
-                    : "Sign-in not checked.",
+                    ? `?    Media sign-in: could not ask the server: ${problem}`
+                    : "?    Media sign-in: not checked.",
         );
+        for (const [title, its] of [
+          ["Agents through the app on this Mac", app],
+          ["Agents with the cloud sign-in", cloud],
+        ] as const)
+          line(
+            `${its.works ? "yes" : its.works === null ? "?  " : "no "}  ${title}: ${[its.as && `as ${its.as}${its.note ? "." : ""}`, its.note, its.next && (its.next.startsWith("videodraft ") ? `Run: ${its.next}` : its.next)].filter(Boolean).join(" ") || "ready"}`,
+          );
+        const { app: theApp, projects, places } = app.details ?? {};
+        if (theApp)
+          line(
+            `     VideoDraft ${theApp.version ?? "?"}${theApp.signedIn === false ? ", not signed in" : ""}${theApp.privateMode ? ", in Private mode" : ""}. ${projects} ${projects === 1 ? "project" : "projects"} here. Also reaches: ${[...(places?.cloud ? ["cloud"] : []), ...(places?.macs ?? [])].join(", ") || "no other place"}.`,
+          );
         line("");
         for (const group of groups)
           line(
@@ -513,7 +618,7 @@ export function registerDiscoverCommands(program: Command): void {
           );
         line("");
         line(
-          `${local.editor.works ? "yes" : "no "}  Editor: ${local.editor.note}`,
+          `${local.editor.works ? "yes" : "no "}  Editor: ${editor?.compatible === false ? editor.note : `${editor && editor.status !== "unknown" ? `${editor.status === "running" ? `running${editor.version ? ` (${editor.version})` : ""}` : "not open"}. ` : ""}${local.editor.note}`}`,
         );
         line(
           `${local.creative_apps.works ? "yes" : "no "}  Creative apps: ${local.creative_apps.note}`,
@@ -522,6 +627,17 @@ export function registerDiscoverCommands(program: Command): void {
       });
     });
 }
+
+/** A chat makes media with the sign-in of the app, which is the person's to do. */
+const IN_THE_APP =
+  "The person signs in to VideoDraft in the app. This chat needs no login of its own.";
+
+const HOW_SIGNED_IN: Record<string, string> = {
+  flag: "with the key of --token",
+  env: "with the key in VIDEODRAFT_API_KEY",
+  profile: "signed in with videodraft login",
+  assistant: "with the cloud sign-in for agents, which makes media, too",
+};
 
 async function withLimit<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;

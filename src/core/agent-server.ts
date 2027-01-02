@@ -199,17 +199,24 @@ async function knock(
 const COMMANDS: Record<string, string> = {
   me: "about",
   computers: "computers",
-  projects: "list --workspaces",
+  projects: "projects",
+  project: "project show",
+  newProject: "project create",
   models: "models",
   workspaces: "list --workspaces",
   chats: "list",
+  read: "read",
+  search: "search",
   task: "wait",
+  changes: "changes",
   files: "files",
   file: "files --get",
   upload: "files --put",
   put: "files --put",
   start: "start",
   send: "send",
+  answer: "answer",
+  queue: "queue",
   stop: "stop",
   archive: "archive",
   delete: "delete",
@@ -224,7 +231,13 @@ export const withCommands = (text: string): string =>
     })
     .replaceAll("`requestId`", "`--request-id`")
     .replaceAll("`on`", "`--on`")
+    .replaceAll("`projectId`", "`--project`")
     .replaceAll("`thenSleep`", "`--then-sleep`")
+    .replaceAll("`decision` is allow or deny", "`--allow` or `--deny`")
+    .replaceAll("`answers`", "`--answer`")
+    .replaceAll("`text`", "`--text`")
+    .replaceAll("`repo`", "`--repo`")
+    .replaceAll("`resume`", "`--resume`")
     .replace(/\bvda_[\w-]+/g, "vda_…");
 
 const inWords = (seconds: number): string =>
@@ -251,7 +264,9 @@ function refusal({ status, body, retryAfter }: Said): CliError {
       ? "Run `videodraft login` to sign in again."
       : status === 429 && retryAfter
         ? `Try again in ${inWords(retryAfter)}.`
-        : undefined;
+        : code === "not_allowed"
+          ? "Only its person can change that, in VideoDraft, in Settings. `videodraft agent about` says what it may do and where."
+          : undefined;
   return new CliError(sentence, EXITS[code ?? ""] ?? EXIT.ERROR, hint, {
     reason: code ?? (status === 429 ? "too_many" : "refused"),
     ...(retryAfter && status === 429 ? { retry_after: retryAfter } : {}),
