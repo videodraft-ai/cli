@@ -8,7 +8,7 @@
  *   agent read <chat> | search <words>               what was said and decided, also before
  *   agent send <chat> <message>                      go on with a chat
  *   agent answer <chat> <ask> --allow                answer what waits there
- *   agent queue <chat>                               your messages that wait there: read, change, take back
+ *   agent queue <chat>                               your messages that wait there: read, change, take back, hold
  *   agent wait <id> | result <id>                    a task or a chat: until it ends or needs the person
  *   agent show <chat>                                the app on this Mac brings it to the front
  *   agent changes <workspace> [file]                 what came out: files, branch, pull request
@@ -173,6 +173,12 @@ const appOnly = ({ via }: Door, what: string, instead: string) => {
   );
 };
 
+/** A chat of the app has tools of its own for it. */
+const notInChat = (what: string, instead: string) => {
+  if (isInChat())
+    throw new UsageError(`${what} is for the person's own terminals.`, instead);
+};
+
 /** The server doesn't know which computer this is, and a name is never a guess. */
 const notHere = ({ via }: Door, place: string | undefined) => {
   if (via === "cloud" && place === "here")
@@ -201,6 +207,10 @@ function projectIn(projects: Reply[], wanted: string): string | undefined {
     );
   return found[0]?.id;
 }
+
+/** Its repositories, or the folder of one that is at no GitHub. */
+const codeOf = ({ repos, repo, repository, path: folder }: Reply) =>
+  repos?.length > 0 ? repos.join(", ") : (repo ?? repository ?? folder);
 
 /** All projects of a place, each with where it is. */
 async function projectsAt(door: Door, on: string | undefined): Promise<Reply> {
@@ -403,6 +413,19 @@ export function chatState(chat: Reply): string {
   return chat.queuedCount > 0 ? "waiting" : "idle";
 }
 
+/** The same in one word, for who reads the JSON: `runStatus` alone says "working" of a chat that
+ * waits for an answer, and "idle" of one whose queue is on hold. */
+export function chatStateCode(chat: Reply): string {
+  if (chat.needs) return "needs-you";
+  if (chat.runStatus && chat.runStatus !== "idle") return "working";
+  if (chat.failed) return "failed";
+  if (chat.queuePaused) return "paused";
+  return chat.queuedCount > 0 ? "waiting" : "idle";
+}
+
+const withState = <T extends Reply>(chats: T[] | undefined) =>
+  chats?.map((chat) => ({ ...chat, state: chatStateCode(chat) }));
+
 /** The same for a workspace. */
 export function workspaceState(workspace: Reply): string {
   if (workspace.state === "archived") return "archived";
@@ -411,6 +434,22 @@ export function workspaceState(workspace: Reply): string {
   if (workspace.failed) return "failed";
   return String(workspace.computer ?? workspace.state ?? "");
 }
+
+/** What its chats do right now. Nothing of it: an older app or server doesn't count them. */
+export const activityOf = ({ working, waiting }: Reply): string =>
+  [working > 0 && `${working} working`, waiting > 0 && `${waiting} waiting`]
+    .filter(Boolean)
+    .join(", ");
+
+/** How far the person says its work is. That has nothing to do with what runs in it. */
+export const progressOf = ({ derivedStatus }: Reply): string =>
+  String(derivedStatus ?? "").replaceAll("-", " ");
+
+/** Columns that only some answers have something for. */
+const known = (
+  rows: Reply[],
+  columns: Array<[string, (row: Reply) => string]>,
+) => columns.filter(([, of]) => rows.some((row) => of(row) !== ""));
 
 const short = (text: unknown, most = 48) => {
   const line = String(text ?? "")
@@ -536,15 +575,24 @@ export function registerAgentCommands(program: Command): void {
             note(o, "No workspaces.");
             return notes(o, reply);
           }
+          const more = known(rows, [
+            ["CHATS NOW", activityOf],
+            ["PROGRESS", progressOf],
+          ]);
           table(
             o,
-            ["STATE", "WHERE", "NAME", "BRANCH", "CHATS", "WORKSPACE"],
+            [
+              ...["STATE", "WHERE", "NAME", "BRANCH", "CHATS"],
+              ...more.map(([title]) => title),
+              "WORKSPACE",
+            ],
             rows.map((row) => [
               workspaceState(row),
               placeOf(row),
               short(row.name),
               short(row.branch, 32),
               String(row.chatCount ?? ""),
+              ...more.map(([, of]) => of(row)),
               `${row.id}${row.isThisWorkspace ? " (this one)" : ""}`,
             ]),
           );
@@ -553,10 +601,11 @@ export function registerAgentCommands(program: Command): void {
         });
         return;
       }
-      const reply = await door.ask(
+      const said = await door.ask(
         "ade_list_chats",
         given({ ...common, workspaceId: opts.workspace, cursor: opts.cursor }),
       );
+      const reply = given({ ...said, chats: withState(said.chats) });
       show(reply, (o) => {
         const rows: Reply[] = reply.chats ?? [];
         if (rows.length === 0) {
@@ -596,15 +645,21 @@ export function registerAgentCommands(program: Command): void {
       const reply = await projectsAt(door, opts.on);
       show(reply, (o) => {
         const rows: Reply[] = reply.projects;
+        const more = known(rows, [["CHATS NOW", activityOf]]);
         if (rows.length === 0) note(o, "No projects.");
         else
           table(
             o,
-            ["WHERE", "NAME", "CODE", "ID"],
+            [
+              ...["WHERE", "NAME", "CODE"],
+              ...more.map(([title]) => title),
+              "ID",
+            ],
             rows.map((row) => [
               placeOf(row),
               short(row.name),
-              short(row.path ?? row.repo ?? row.repository, 60),
+              short(codeOf(row), 60),
+              ...more.map(([, of]) => of(row)),
               row.id,
             ]),
           );
@@ -622,17 +677,29 @@ export function registerAgentCommands(program: Command): void {
   project
     .command("show <project>")
     .description(
-      "How a project is doing: its repositories, the workspaces used last with branch and pull request, and the chats that work, wait for an answer or were used last. With the cloud sign-in only",
+      "How a project is doing: its repositories, the workspaces used last with branch and pull request, and the chats that work, wait for an answer or were used last. Not in a chat of the app",
     )
     .action(async function (this: Command, wanted: string) {
       const { door, show } = begin(this);
-      cloudOnly(door, "`videodraft agent project show`");
+      notInChat(
+        "`videodraft agent project show`",
+        "Use the app's own tools ade_list_workspaces and list_chats.",
+      );
       const projectId = await projectOf(door, wanted, undefined, false);
-      const reply = (await door.ask("project", {
+      const said = (await door.ask("project", {
         projectId,
       })) as AssistantMethods["project"]["out"];
+      const reply = {
+        ...said,
+        working: withState(said.working) ?? [],
+        waiting: withState(said.waiting) ?? [],
+        recent: withState(said.recent) ?? [],
+      };
       show(reply, (o) => {
-        showProject(o, reply, workspaceState, chatState);
+        showProject(o, reply, {
+          ...{ chatState, workspaceState, activityOf },
+          place: placeOf({ on: reply.project.on ?? "cloud" }),
+        });
         notes(o, reply);
       });
     });
@@ -838,7 +905,7 @@ export function registerAgentCommands(program: Command): void {
   agent
     .command("queue <chat>")
     .description(
-      "Your messages that wait in a chat (`agent send --queue`): list them, read one, change it or take it back. What somebody else wrote there is only a number. --resume goes on with a queue that is on hold",
+      "Your messages that wait in a chat (`agent send --queue`): list them, read one, change it or take it back. What somebody else wrote there is only a number. --pause holds all that waits there while the running answer ends, and --resume goes on with it",
     )
     .option("--read <id>", "the whole text of this one")
     .option(
@@ -851,17 +918,28 @@ export function registerAgentCommands(program: Command): void {
     )
     .option("--remove <id>", "take this one back")
     .option(
-      "--resume",
-      "go on with all that waits there, when it is on hold (cloud sign-in only)",
+      "--pause",
+      "hold all that waits there; a running answer goes on to its end (not with the cloud sign-in)",
     )
+    .option("--resume", "go on with all that waits there, when it is on hold")
     .action(async function (this: Command, chatId: string, opts) {
       const { door, show } = begin(this);
-      const { read, edit, remove, resume } = opts;
-      if ([read, edit, remove, resume].filter((one) => one).length > 1)
+      const { read, edit, remove, pause, resume } = opts;
+      if ([read, edit, remove, pause, resume].filter((one) => one).length > 1)
         throw new UsageError(
-          "One at a time: --read, --edit, --remove or --resume.",
+          "One at a time: --read, --edit, --remove, --pause or --resume.",
         );
-      if (resume) cloudOnly(door, "--resume");
+      if (pause || resume)
+        notInChat(
+          pause ? "--pause" : "--resume",
+          `Use the app's own tool ade_chat with op ${pause ? "queue_pause" : "queue_resume"}.`,
+        );
+      if (pause)
+        appOnly(
+          door,
+          "--pause",
+          "Take your message back with --remove, and send it again when it is time.",
+        );
       if ((edit === undefined) !== (opts.text === undefined))
         throw new UsageError("--edit and --text go together.");
       if (edit)
@@ -870,15 +948,17 @@ export function registerAgentCommands(program: Command): void {
           "--edit",
           "Take the message back with --remove, then send the new text with `agent send --queue`.",
         );
-      const action = resume
-        ? "resume"
-        : read
-          ? "read"
-          : edit
-            ? "edit"
-            : remove
-              ? "delete"
-              : "list";
+      const action = pause
+        ? "pause"
+        : resume
+          ? "resume"
+          : read
+            ? "read"
+            : edit
+              ? "edit"
+              : remove
+                ? "delete"
+                : "list";
       const reply = await door.ask(
         "ade_manage_chat_queue",
         given({
@@ -891,6 +971,8 @@ export function registerAgentCommands(program: Command): void {
         if (action === "read") say(String(reply.message ?? ""));
         else if (action === "resume") {
           if (reply.status === "resumed") say("It goes on.");
+        } else if (action === "pause") {
+          if (reply.status === "paused") say("It is on hold.");
         } else if (action !== "list")
           say(action === "edit" ? "Changed." : "Taken back.");
         else {
@@ -923,11 +1005,7 @@ export function registerAgentCommands(program: Command): void {
     )
     .action(async function (this: Command, chatId: string) {
       const { door, show } = begin(this);
-      if (isInChat())
-        throw new UsageError(
-          "`videodraft agent show` is for the person's own terminals.",
-          "Tell the person which chat it is.",
-        );
+      notInChat("`videodraft agent show`", "Tell the person which chat it is.");
       appOnly(
         door,
         "`videodraft agent show`",
@@ -1111,7 +1189,7 @@ export function registerAgentCommands(program: Command): void {
   agent
     .command("answer <chat> <ask>")
     .description(
-      "Answer a question, a form, a plan or an approval that waits in a chat, for the person. `agent read`, `agent wait` and `agent result` show what waits, with its id. Say yes only to what the person wants: when you don't know, ask them. What deletes something for good only they can allow. With the cloud sign-in only",
+      "Answer a question, a form, a plan or an approval that waits in a chat, for the person. `agent read`, `agent wait` and `agent result` show what waits, with its id. Say yes only to what the person wants: when you don't know, ask them. What deletes something for good only they can allow. Not in a chat of the app",
     )
     .option("--allow", "yes to an approval or a plan")
     .option("--deny", "no, also to a question")
@@ -1135,7 +1213,10 @@ export function registerAgentCommands(program: Command): void {
       opts,
     ) {
       const { door, show } = begin(this);
-      cloudOnly(door, "`videodraft agent answer`");
+      notInChat(
+        "`videodraft agent answer`",
+        "Use the app's own tool ade_chat with op answer.",
+      );
       const { allow, deny, text, answer } = opts;
       if (allow && deny) throw new UsageError("Either --allow or --deny.");
       if (!allow && !deny && text === undefined && !answer)
@@ -1165,7 +1246,7 @@ export function registerAgentCommands(program: Command): void {
   agent
     .command("changes <workspace> [file]")
     .description(
-      "What came out of the work in a workspace: the files that changed since its branch began, committed or not, the branch, and the pull request with its checks. With a file: what changed in it. With the cloud sign-in only",
+      "What came out of the work in a workspace: the files that changed since its branch began, committed or not, the branch, and the pull request with its checks. With a file: what changed in it. Not in a chat of the app",
     )
     .action(async function (
       this: Command,
@@ -1173,7 +1254,10 @@ export function registerAgentCommands(program: Command): void {
       file: string | undefined,
     ) {
       const { door, show } = begin(this);
-      cloudOnly(door, "`videodraft agent changes`");
+      notInChat(
+        "`videodraft agent changes`",
+        "Use the app's own tool get_workspace_diff, or git in the workspace's folder.",
+      );
       const reply = (await door.ask(
         "changes",
         given({ workspaceId, path: file }),
@@ -1382,7 +1466,7 @@ export function registerAgentCommands(program: Command): void {
       const { door, show } = begin(this);
       notHere(door, opts.on);
       const reply = await door.ask(
-        door.via === "app" ? "ade_list_models" : "models",
+        "models",
         given({ on: opts.on, workspaceId: opts.workspace }),
       );
       show(reply, (o) => {

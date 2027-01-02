@@ -17,6 +17,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { withCommands as withFlags } from "./agent-commands.js";
 import { CliError, EXIT } from "./errors.js";
 import { keyFile, readKeyFile, writeKeyFile } from "./key-file.js";
 
@@ -27,6 +28,12 @@ export class NoAnswer extends CliError {}
 
 export const isLost = (error: CliError) =>
   (error.data as Reply | undefined)?.reason === "no_answer";
+
+/** The app does this only for what is on this Mac, and says so. */
+export const isElsewhere = (error: CliError) =>
+  /^That is (not on this Mac|in the cloud, and this only works)\b/.test(
+    error.message,
+  );
 
 /** A card waits two minutes for the person, and a slow step may follow. */
 const ANSWER_MS = 250_000;
@@ -111,11 +118,7 @@ export async function askApp(
 ): Promise<Reply> {
   const ask = isInChat() ? askFromChat : askFromTerminal;
   const reply = await ask(op, args, withinMs).catch((error) => {
-    if (
-      SINCE_031.has(op) &&
-      error instanceof CliError &&
-      UNKNOWN_OP.test(error.message)
-    )
+    if (error instanceof CliError && isTooOld(op, args, error.message))
       throw new CliError(
         "VideoDraft on this Mac is older than this command.",
         EXIT.ERROR,
@@ -130,17 +133,29 @@ export async function askApp(
   return reply;
 }
 
-/** What the app does for a terminal since 0.31, and how an older one says that it can't. */
-const SINCE_031: ReadonlySet<string> = new Set([
+/** What the app learned to do for a terminal after the first version with a door for them, and
+ * how an older one says that it can't. */
+const LATER: ReadonlySet<string> = new Set([
+  "ade_answer_chat",
   "ade_connection",
   "ade_create_project",
   "ade_list_models",
   "ade_manage_chat_queue",
+  "ade_project_overview",
   "ade_read_chat",
   "ade_search_transcripts",
   "ade_show_chat",
+  "ade_workspace_changes",
 ]);
 const UNKNOWN_OP = /unknown sidecar op|can't do that\. Use the app/;
+/** It knew the queue, but not how to hold all of it. */
+const HOLDS: ReadonlySet<unknown> = new Set(["pause", "resume"]);
+const UNKNOWN_HOLD = /^Pass the queuedId|^Unknown queue action/;
+const isTooOld = (op: string, { action }: Reply, said: string): boolean =>
+  (LATER.has(op) && UNKNOWN_OP.test(said)) ||
+  (op === "ade_manage_chat_queue" &&
+    HOLDS.has(action) &&
+    UNKNOWN_HOLD.test(said));
 
 const resultOf = (body: Said): Reply => {
   if (!body.ok)
@@ -186,7 +201,11 @@ const COMMANDS: Array<[string | RegExp, string]> = [
   ["use start_chat in it instead", "start a chat in it with --workspace"],
 ];
 const withCommands = (text: string): string =>
-  COMMANDS.reduce((all, [tool, command]) => all.replace(tool, command), text);
+  COMMANDS.reduce(
+    (all, [tool, command]) => all.replace(tool, command),
+    // What both say in the same words, such as of an answer to a card.
+    withFlags(text),
+  );
 
 const AGAIN = "Send the chat a new message, then try again.";
 

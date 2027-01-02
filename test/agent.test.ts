@@ -854,6 +854,23 @@ describe("what a chat may", () => {
     ]);
     expect(asked).toEqual([]);
   });
+
+  it("not use what its own tools do, and hears which ones", async () => {
+    for (const [tool, ...args] of [
+      ["ade_chat with op answer", "answer", "c", "k", "--allow"],
+      ["ade_chat with op queue_pause", "queue", "c", "--pause"],
+      ["ade_chat with op queue_resume", "queue", "c", "--resume"],
+      ["get_workspace_diff", "changes", "w"],
+      ["ade_list_workspaces", "project", "show", "p"],
+    ] as const) {
+      const error = await problem(...args);
+      expect([error.exitCode, error.hint], args.join(" ")).toEqual([
+        2,
+        expect.stringContaining(tool),
+      ]);
+    }
+    expect(asked).toEqual([]);
+  });
 });
 
 describe("the whole program", () => {

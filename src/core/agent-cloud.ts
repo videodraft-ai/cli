@@ -8,12 +8,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
-import {
-  call,
-  isOpenEnded,
-  withCommands,
-  type Patience,
-} from "./agent-server.js";
+import { withCommands } from "./agent-commands.js";
+import { call, isOpenEnded, type Patience } from "./agent-server.js";
 import { LONGEST_WAIT_MS, type AssistantMac } from "./assistants.js";
 import { downloadUrl } from "./download.js";
 import { CliError, EXIT, UsageError } from "./errors.js";

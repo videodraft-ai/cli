@@ -1501,7 +1501,7 @@ const ROWS: Row[] = [
     section: "tasks",
     title: "How a project is doing",
     summary:
-      "One project at a glance: its repositories, the workspaces used last with their branch, pull request and checks, and the chats that work, wait for an answer or were used last. With the cloud sign-in only.",
+      "One project at a glance: its repositories, the workspaces used last with their branch, pull request and checks, and the chats that work, wait for an answer or were used last. In a chat of the Mac app, its own tools do it.",
     commands: ["agent project show"],
     examples: ["videodraft agent project show <project>"],
     words:
@@ -1561,7 +1561,7 @@ const ROWS: Row[] = [
     section: "tasks",
     title: "Answer what a chat asks",
     summary:
-      "Answers a question, a form, a plan or an approval that waits in a chat, for you. What deletes something for good stays yours. With the cloud sign-in only.",
+      "Answers a question, a form, a plan or an approval that waits in a chat, for you. What deletes something for good stays yours. In a chat of the Mac app, its own tools do it.",
     commands: ["agent answer"],
     examples: [
       "videodraft agent answer <chat> <ask> --allow",
@@ -1606,16 +1606,17 @@ const ROWS: Row[] = [
     section: "tasks",
     title: "Messages that wait in a chat",
     summary:
-      "Lists what waits until a running answer ends. Reads one, changes one, takes one back, or goes on with a queue that is on hold.",
+      "Lists what waits until a running answer ends. Reads one, changes one, takes one back, or holds them all and goes on later.",
     commands: ["agent queue"],
     examples: [
       "videodraft agent queue <chat>",
       "videodraft agent queue <chat> --remove <id>",
+      "videodraft agent queue <chat> --pause",
       "videodraft agent queue <chat> --resume",
     ],
     words:
-      "queued waiting line withdraw take back edit read resume paused hold",
-    note: "With only the chat it lists them and changes nothing. Messages of others are only a number.",
+      "queued waiting line withdraw take back edit read pause resume paused hold",
+    note: "With only the chat it lists them and changes nothing. Messages of others are only a number. --pause is for chats on this Mac.",
     does: "wd",
   },
   {
@@ -1656,7 +1657,7 @@ const ROWS: Row[] = [
     section: "tasks",
     title: "What an agent changed",
     summary:
-      "The files that changed in a workspace, its branch, and its pull request with the checks; without Git history all files there. With a file, what changed in it. With the cloud sign-in only.",
+      "The files that changed in a workspace, its branch, and its pull request with the checks; without Git history all files there. With a file, what changed in it. In a chat of the Mac app, its own tools do it.",
     commands: ["agent changes"],
     examples: [
       "videodraft agent changes <workspace>",
