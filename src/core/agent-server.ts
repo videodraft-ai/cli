@@ -23,6 +23,7 @@ import {
 import { DEFAULT_BASE_URL } from "./config.js";
 import { CliError, EXIT, UsageError } from "./errors.js";
 import { keyFile, readKeyFile, writeKeyFile } from "./key-file.js";
+import { withCommands } from "./agent-commands.js";
 import { NoAnswer, notInChat } from "./mac-app.js";
 import { neverReachedServer } from "./poll.js";
 import { sleep } from "./sleep.js";
@@ -194,52 +195,6 @@ async function knock(
     body,
   };
 }
-
-/** The answers name the server's own calls. Here they are commands. */
-const COMMANDS: Record<string, string> = {
-  me: "about",
-  computers: "computers",
-  projects: "projects",
-  project: "project show",
-  newProject: "project create",
-  models: "models",
-  workspaces: "list --workspaces",
-  chats: "list",
-  read: "read",
-  search: "search",
-  task: "wait",
-  changes: "changes",
-  files: "files",
-  file: "files --get",
-  upload: "files --put",
-  put: "files --put",
-  start: "start",
-  send: "send",
-  answer: "answer",
-  queue: "queue",
-  stop: "stop",
-  archive: "archive",
-  delete: "delete",
-  wake: "computers --wake",
-  sleep: "computers --sleep",
-};
-export const withCommands = (text: string): string =>
-  text
-    .replace(/`([a-z]+)`/gi, (all, name: string) => {
-      const command = Object.hasOwn(COMMANDS, name) && COMMANDS[name];
-      return command ? `\`videodraft agent ${command}\`` : all;
-    })
-    .replaceAll("`requestId`", "`--request-id`")
-    .replaceAll("`on`", "`--on`")
-    .replaceAll("`projectId`", "`--project`")
-    .replaceAll("`thenSleep`", "`--then-sleep`")
-    .replaceAll("`decision` is allow or deny", "`--allow` or `--deny`")
-    .replaceAll("`answers`", "`--answer`")
-    .replaceAll("`text`", "`--text`")
-    .replaceAll("`repo`", "`--repo`")
-    .replaceAll("With `path`", "With a file's path after the workspace")
-    .replaceAll("`resume`", "`--resume`")
-    .replace(/\bvda_[\w-]+/g, "vda_…");
 
 const inWords = (seconds: number): string =>
   seconds < 120

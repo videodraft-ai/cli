@@ -17,11 +17,20 @@ import {
   askApp,
   canAskApp,
   isAppHere,
+  isElsewhere,
   isInChat,
   isLost,
   NoAnswer,
   type Reply,
 } from "./mac-app.js";
+
+/** What the server calls by its own name, and the app by another. */
+const IN_APP: Record<string, string> = {
+  answer: "ade_answer_chat",
+  changes: "ade_workspace_changes",
+  models: "ade_list_models",
+  project: "ade_project_overview",
+};
 
 /** No look at the app takes longer: the next one may get through. */
 const LOOK_MS = 30_000;
@@ -76,12 +85,17 @@ export function openDoor(wantsCloud: boolean, how: CloudPatience): Door {
         error.hint = [error.hint, "Or add --cloud to do it without the app."]
           .filter(Boolean)
           .join(" ");
+      if (!isInChat() && error instanceof CliError && isElsewhere(error))
+        error.hint ??= which.isOneOfTwo
+          ? "Add --cloud."
+          : "Run `videodraft login` first, and add --cloud then.";
       throw error;
     });
   return {
     ...which,
-    ask: (op, args) => orCloud(askApp(op, args)),
-    once: (op, args, repeats) => orCloud(askAppOnce(op, args, repeats)),
+    ask: (op, args) => orCloud(askApp(IN_APP[op] ?? op, args)),
+    once: (op, args, repeats) =>
+      orCloud(askAppOnce(IN_APP[op] ?? op, args, repeats)),
     look: (id, leftMs) =>
       orCloud(askApp("ade_agent_task", { id }, Math.min(leftMs, LOOK_MS))),
   };

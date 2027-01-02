@@ -244,17 +244,23 @@ export function showChanges(o: OutputContext, its: Changes): void {
 
 type Project = AssistantMethods["project"]["out"];
 
-/** `stateOf…`: how the lists say it. */
+/** How the lists say it. */
+interface Words {
+  place: string;
+  activityOf: (one: { working?: number; waiting?: number }) => string;
+  workspaceState: (one: Project["workspaces"][number]) => string;
+  chatState: (one: Project["recent"][number]) => string;
+}
+
 export function showProject(
   o: OutputContext,
   its: Project,
-  stateOfWorkspace: (one: Project["workspaces"][number]) => string,
-  stateOfChat: (one: Project["recent"][number]) => string,
+  { place, activityOf, workspaceState, chatState }: Words,
 ): void {
   const { project, workspaces, more, archived } = its;
   const repos = project.repos ?? (project.repo ? [project.repo] : []);
   kv(o, [
-    ["Project", `${project.name} (${project.on ?? "cloud"})`],
+    ["Project", `${project.name} (${place})`],
     [
       repos.length > 1 ? "Repositories" : "Repository",
       repos.join(", ") || "none",
@@ -263,15 +269,27 @@ export function showProject(
       "Workspaces",
       `${project.workspaceCount}${archived ? `, and ${archived} archived` : ""}`,
     ],
+    [
+      "Chats now",
+      // An older server doesn't count them.
+      project.working === undefined
+        ? undefined
+        : activityOf(project) || "none works or waits",
+    ],
     ["Id", project.id],
   ]);
   if (workspaces.length > 0) {
     say("");
+    const isBusy = workspaces.some((one) => activityOf(one));
     table(
       o,
-      ["STATE", "WORKSPACE", "BRANCH", "OPEN WORK", "PULL REQUEST", "ID"],
+      [
+        ...["STATE", ...(isBusy ? ["CHATS NOW"] : []), "WORKSPACE", "BRANCH"],
+        ...["OPEN WORK", "PULL REQUEST", "ID"],
+      ],
       workspaces.map((one) => [
-        stateOfWorkspace(one),
+        workspaceState(one),
+        ...(isBusy ? [activityOf(one)] : []),
         one.name,
         one.git?.branch ?? one.branch ?? "",
         one.git ? openWork(one.git) : "",
@@ -292,7 +310,7 @@ export function showProject(
     o,
     ["STATE", "CHAT", "IN", "ID"],
     chats.map((chat) => [
-      stateOfChat(chat),
+      chatState(chat),
       chat.title,
       chat.workspaceName,
       chat.id,

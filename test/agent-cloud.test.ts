@@ -1098,6 +1098,7 @@ describe("messages that wait", () => {
     const error = await problem("queue", "c", "--edit", "q1", "--text", "x");
     expect(error.exitCode).toBe(2);
     expect(error.hint).toContain("--remove");
+    expect((await problem("queue", "c", "--pause")).hint).toContain("--remove");
     expect((await problem("show", "c")).exitCode).toBe(2);
     expect(asked).toHaveLength(2);
   });

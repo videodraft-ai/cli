@@ -3,6 +3,24 @@
 All notable changes to the `videodraft` CLI. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## [0.61.0] - 2027-01-02
+
+### Added
+
+- With the VideoDraft app on this Mac, `videodraft agent answer`, `agent changes`, `agent project show`
+  and `agent queue --resume` work without the cloud sign-in. `agent wait`, `agent result` and
+  `agent read` show what waits there, with its id and the choices. The app has to be newer than 0.31.0.
+- `videodraft agent queue <chat> --pause` holds the messages that wait in a chat on this Mac. The
+  running answer goes on to its end.
+- `videodraft agent projects` names the GitHub repositories of the projects on this Mac, and says how
+  many chats work or wait in each project.
+- `videodraft agent list --json` gives each chat one `state`, such as `needs-you` or `paused`.
+
+### Changed
+
+- `videodraft agent list --workspaces` shows what the chats of a workspace do right now apart from
+  the progress that you gave the workspace, such as done.
+
 ## [0.60.1] - 2027-01-02
 
 ### Changed

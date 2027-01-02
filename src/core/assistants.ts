@@ -109,6 +109,9 @@ export interface AssistantWorkspace {
   branch?: string | null;
   lastActivity: string;
   chatCount: number;
+  /** How many of its chats work right now, and how many wait for an answer. */
+  working?: number;
+  waiting?: number;
   /** This assistant or a task of it made it. */
   mine: boolean;
   /** What it waits for its person to do. */
