@@ -18,7 +18,9 @@ videodraft agent about                                       # what it may do, w
 
 `videodraft agent login` does the same, and it is the older way. On a Mac with the VideoDraft app that one asks the app, and with `--cloud` it is this sign-in. Where both are there the app does the work, and `--cloud` on any `agent` command picks this one.
 
-The key stays in a file that only this user account can read. Never print, copy or send it. One sign-in covers agents and media.
+The key stays in a file that only this user account can read, in `~/.config/videodraft`. Never print or send it. One sign-in covers agents and media.
+
+**Is your computer replaced now and then?** Then that folder goes with it, and the user has to allow you again each time. An update of `videodraft` never ends a sign-in. Keep it in a private folder of yours that stays, before you ask the user: set `VIDEODRAFT_CONFIG_DIR` to it for every `videodraft` command, and remember that for good. Already signed in? Move the folder there. Never into a repository or a shared folder. When nothing of yours stays, tell the user.
 
 ## Know the work first
 
@@ -105,7 +107,7 @@ Exit code 5 means that it waits for an answer, a yes, a sign-in or credits. The 
 - **Only the user can allow it:** what deletes something for good, a secret, a sign-in, and on a Mac what its app always asks about, such as merging a pull request. The message says so. You can say no to it. Tell the user, and don't try to get around it.
 - **The user has no credits left:** they can add some, or the work runs on their Mac.
 
-Exit code 3 means that the sign-in is gone. Ask the user before you sign in again: they may have removed it on purpose.
+Exit code 3 means that the sign-in is gone. Look first whether it is in the folder of `VIDEODRAFT_CONFIG_DIR` that you chose. Ask the user before you sign in again: they may have removed it on purpose.
 
 After a lost answer the error names an id. Run the same command again with `--request-id` and that id: nothing starts twice.
 

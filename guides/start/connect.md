@@ -16,7 +16,7 @@ A guide says how something works, not that it works here. `capabilities` says th
 
 1. **`unknown command`, or a guide that isn't there:** the version is too old, not the sign-in. `videodraft --version` says which one runs, and `capabilities` names another copy on PATH. Run `npx -y videodraft@latest` with the same words behind it, or the update that `capabilities` names.
 2. **`npx` itself fails with `ENOENT` or `EACCES`:** it can't write its cache. Give it a folder of yours: `npm_config_cache="$(mktemp -d)" npx -y videodraft@latest capabilities`.
-3. **Exit code 3:** nobody is signed in here. Use the sign-in of your row above, and wait for the user.
+3. **Exit code 3:** nobody is signed in here. Use the sign-in of your row above, and wait for the user. If it was there before, your computer may be a new one: `videodraft skills show agents assistants` says how to keep a sign-in.
 4. **`not_allowed`, or a project that isn't in the list:** the sign-in works, and the user didn't allow this. Signing in again changes nothing. `videodraft agent about` says what is allowed. Tell the user what is missing and where they can change it. Never take another project instead.
 5. **Exit code 5:** the user has to do something: `videodraft skills show agents`.
 6. **No answer in time** is no failure of the work. Ask again with the same id, and never start it a second time.
