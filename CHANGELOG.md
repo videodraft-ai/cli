@@ -3,6 +3,13 @@
 All notable changes to the `videodraft` CLI. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com); versions follow semver.
 
+## [0.60.1] - 2027-01-02
+
+### Changed
+
+- The guides tell an assistant on a computer of its own how to keep its sign-in when that computer
+  is replaced: in a private folder that stays, named by `VIDEODRAFT_CONFIG_DIR`.
+
 ## [0.60.0] - 2027-01-02
 
 ### Added
